@@ -105,6 +105,9 @@ prompts:
 ```
 
 Supported `expected_format` values: `bullets`, `numbered_list`, `json`, `code`, `table`.
+The `numbered_list` check looks for a line beginning with a positive integer marker
+such as `1. Install` or `10. Test`, with whitespace and item text after the period.
+Indented items count too.
 
 Constraint rule types:
 - `count`: counts regex matches (supports `exact`, `min`, `max`)
