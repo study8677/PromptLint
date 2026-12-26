@@ -9,7 +9,8 @@ from promptlint.utils.text import non_empty_lines, tokenize
 
 
 def sequence_similarity(a: str, b: str) -> float:
-    return SequenceMatcher(None, a, b).ratio()
+    # ratio() is directional; average both directions so order doesn't matter
+    return (SequenceMatcher(None, a, b).ratio() + SequenceMatcher(None, b, a).ratio()) / 2
 
 
 def jaccard_similarity(a: str, b: str) -> float:
