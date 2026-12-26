@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, NoReturn, Tuple
 
 from promptlint.core.types import Constraint
 from promptlint.utils.text import non_empty_lines
@@ -93,9 +93,14 @@ def _rule_regex(text: str, rules: Dict[str, Any]) -> ConstraintResult:
     return ConstraintResult(1.0 if passed else 0.0, {"status": "ok" if passed else "fail"})
 
 
+def _reject_json_constant(value: str) -> NoReturn:
+    # Python accepts NaN and signed infinities by default, but JSON does not.
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
 def _rule_json(text: str, rules: Dict[str, Any]) -> ConstraintResult:
     try:
-        payload = json.loads(text)
+        payload = json.loads(text, parse_constant=_reject_json_constant)
     except Exception:
         return ConstraintResult(0.0, {"status": "invalid_json"})
 

@@ -28,6 +28,29 @@ class ConstraintTests(unittest.TestCase):
         result = evaluate_constraint('{"a": 1}', constraint)
         self.assertEqual(result.score, 1.0)
 
+    def test_json_numeric_constants(self) -> None:
+        cases = (
+            ('{"n":NaN}', "object", 0.0, "invalid_json"),
+            ("[Infinity]", "array", 0.0, "invalid_json"),
+            ('{"x":[-Infinity]}', "object", 0.0, "invalid_json"),
+            ('{"n":"NaN"}', "object", 1.0, "ok"),
+            ('["Infinity","-Infinity"]', "array", 1.0, "ok"),
+            ("[3.5,null]", "array", 1.0, "ok"),
+            ("[]", "object", 0.0, "not_object"),
+            ("{}", "array", 0.0, "not_array"),
+        )
+        for text, expect, score, status in cases:
+            with self.subTest(text=text, expect=expect):
+                constraint = Constraint(
+                    name="json",
+                    description="",
+                    kind="format",
+                    rules={"type": "json", "expect": expect},
+                )
+                result = evaluate_constraint(text, constraint)
+                self.assertEqual(result.score, score)
+                self.assertEqual(result.details["status"], status)
+
     def test_all_lines_match_rule(self) -> None:
         constraint = Constraint(
             name="lines",
