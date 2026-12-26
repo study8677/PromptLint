@@ -40,6 +40,31 @@ class ConstraintTests(unittest.TestCase):
         result = evaluate_constraint(text, constraint)
         self.assertEqual(result.score, 1.0)
 
+    def test_substring_rules(self) -> None:
+        cases = (
+            ({"terms": "apple"}, "paper", []),
+            ({"terms": "apple"}, "pineapple", ["apple"]),
+            ({"terms": "咖啡"}, "咖喱", []),
+            ({"terms": "咖啡"}, "冰咖啡", ["咖啡"]),
+            ({"term": "apple"}, "apple", ["apple"]),
+            ({"terms": ["b", "", "a", "b"]}, "ab", ["b", "a", "b"]),
+            ({"terms": ["tea", "milk"]}, "tea", ["tea"]),
+            ({"terms": ""}, "anything", []),
+            ({"terms": "", "term": "tea"}, "tea", ["tea"]),
+        )
+        for options, text, matches in cases:
+            for rule in ("contains", "not_contains"):
+                with self.subTest(rule=rule, options=options, text=text):
+                    constraint = Constraint(
+                        name="substring",
+                        description="",
+                        rules={"type": rule, **options},
+                    )
+                    result = evaluate_constraint(text, constraint)
+                    self.assertEqual(result.details["matches"], matches)
+                    expected = bool(matches) if rule == "contains" else not matches
+                    self.assertEqual(result.score, float(expected))
+
 
 if __name__ == "__main__":
     unittest.main()
