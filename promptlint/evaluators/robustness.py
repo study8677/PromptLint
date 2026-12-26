@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 
@@ -260,7 +261,4 @@ def _has_bullets(text: str) -> bool:
 
 
 def _has_numbered_list(text: str) -> bool:
-    for line in text.splitlines():
-        if line.strip().startswith(tuple(str(i) + "." for i in range(1, 10))):
-            return True
-    return False
+    return any(re.match(r"\s*\d+\.\s+\S", line) for line in text.splitlines())
