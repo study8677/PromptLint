@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 
@@ -8,6 +9,9 @@ from promptlint.evaluators.base import Evaluator
 from promptlint.evaluators.constraints import evaluate_constraint
 from promptlint.utils.embeddings import average_pairwise_cosine
 from promptlint.utils.similarity import average_pairwise_similarity, clamp
+
+
+_NUMBERED_ITEM = re.compile(r"\s*[1-9][0-9]*\.\s+\S")
 
 
 class RobustnessEvaluator(Evaluator):
@@ -260,7 +264,4 @@ def _has_bullets(text: str) -> bool:
 
 
 def _has_numbered_list(text: str) -> bool:
-    for line in text.splitlines():
-        if line.strip().startswith(tuple(str(i) + "." for i in range(1, 10))):
-            return True
-    return False
+    return any(_NUMBERED_ITEM.match(line) for line in text.splitlines())
