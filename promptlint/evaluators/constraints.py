@@ -134,6 +134,8 @@ def _rule_contains(text: str, rules: Dict[str, Any], negate: bool) -> Constraint
     if not terms:
         term = rules.get("term")
         terms = [term] if term else []
+    elif isinstance(terms, str):
+        terms = [terms]
     matches = [term for term in terms if term and term in text]
     passed = bool(matches)
     if negate:

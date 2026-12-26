@@ -113,3 +113,9 @@ Constraint rule types:
 - `json`: must be valid JSON (`expect: object|array`)
 - `length`: length check (`unit: chars|words|lines`)
 - `contains` / `not_contains`: substring checks
+
+Use `term: apple` or `terms: apple` to look for the case-sensitive substring `apple`.
+It matches `pineapple` but misses `paper`. For multiple alternatives, use
+`terms: [apple, pear]`. The `contains` rule passes if any term matches, and
+`not_contains` passes if none match. Empty entries are ignored. If `terms`
+is missing, an empty string or an empty list, the rule falls back to `term`.
