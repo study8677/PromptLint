@@ -1,5 +1,7 @@
 """Core data structures and types."""
 
+from typing import TYPE_CHECKING, Any
+
 from promptlint.core.types import (
     AggregateScore,
     Constraint,
@@ -14,7 +16,18 @@ from promptlint.core.types import (
     RunResult,
     SamplingConfig,
 )
-from promptlint.core.runner import PromptResult, SuiteResult, SuiteRunner
+
+if TYPE_CHECKING:
+    from promptlint.core.runner import PromptResult, SuiteResult, SuiteRunner
+
+
+def __getattr__(name: str) -> Any:
+    if name in {"PromptResult", "SuiteResult", "SuiteRunner"}:
+        from promptlint.core import runner
+
+        return getattr(runner, name)
+    raise AttributeError(name)
+
 
 __all__ = [
     "AggregateScore",
@@ -25,11 +38,11 @@ __all__ = [
     "ModelOutput",
     "ModelSpec",
     "Prompt",
+    "PromptResult",
     "ProviderConfig",
     "RunConfig",
     "RunResult",
     "SamplingConfig",
-    "PromptResult",
     "SuiteResult",
     "SuiteRunner",
 ]

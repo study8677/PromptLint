@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 from promptlint.core.types import ModelOutput, ModelSpec, Prompt, ProviderConfig, SamplingConfig
 
@@ -12,7 +12,7 @@ class ModelProvider(ABC):
 
     name: str
 
-    def __init__(self, config: Optional[ProviderConfig] = None) -> None:
+    def __init__(self, config: ProviderConfig | None = None) -> None:
         self.config = config
 
     @abstractmethod
@@ -32,7 +32,15 @@ class ModelProvider(ABC):
 
         if loop and loop.is_running():
             raise RuntimeError("generate() called inside a running event loop")
-        return asyncio.run(self.generate_async(prompt, model, sampling))
+
+        async def run_once() -> ModelOutput:
+            try:
+                return await self.generate_async(prompt, model, sampling)
+            finally:
+                # Keep-alive connections belong to this temporary event loop.
+                await self.aclose()
+
+        return asyncio.run(run_once())
 
     def supports(self, model: ModelSpec) -> bool:
         return model.provider == self.name
@@ -40,7 +48,7 @@ class ModelProvider(ABC):
     def list_models(self) -> Sequence[ModelSpec]:
         return []
 
-    def with_config(self, config: ProviderConfig) -> "ModelProvider":
+    def with_config(self, config: ProviderConfig) -> ModelProvider:
         self.config = config
         return self
 

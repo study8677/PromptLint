@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Sequence
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -12,7 +13,7 @@ class Constraint:
     description: str
     kind: str = "semantic"
     weight: float = 1.0
-    rules: Dict[str, Any] = field(default_factory=dict)
+    rules: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -22,7 +23,7 @@ class Prompt:
     id: str
     text: str
     constraints: Sequence[Constraint] = field(default_factory=list)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ class SamplingConfig:
     temperature: float = 0.2
     top_p: float = 1.0
     max_tokens: int = 512
-    seed: Optional[int] = None
+    seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -41,13 +42,13 @@ class ProviderConfig:
 
     name: str
     kind: str = "openai_compatible"
-    api_base: Optional[str] = None
-    api_key_env: Optional[str] = None
-    timeout_s: Optional[float] = None
+    api_base: str | None = None
+    api_key_env: str | None = None
+    timeout_s: float | None = None
     max_retries: int = 4
-    price_per_1k_prompt: Optional[float] = None
-    price_per_1k_completion: Optional[float] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    price_per_1k_prompt: float | None = None
+    price_per_1k_completion: float | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -64,9 +65,9 @@ class RunConfig:
     """Runtime execution settings."""
 
     concurrency: int = 8
-    cache_path: Optional[str] = ".promptlint/cache.sqlite"
+    cache_path: str | None = ".promptlint/cache.sqlite"
     use_cache: bool = True
-    embeddings: Optional[EmbeddingConfig] = None
+    embeddings: EmbeddingConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -76,8 +77,8 @@ class ModelSpec:
     provider: str
     name: str
     tier: int
-    context_window: Optional[int] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    context_window: int | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -85,8 +86,8 @@ class ModelOutput:
     """Raw model output payload."""
 
     text: str
-    raw: Optional[Any] = None
-    usage: Dict[str, int] = field(default_factory=dict)
+    raw: Any | None = None
+    usage: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -97,13 +98,13 @@ class RunResult:
     model: ModelSpec
     sampling: SamplingConfig
     output: ModelOutput
-    duration_ms: Optional[int] = None
+    duration_ms: int | None = None
     success: bool = True
-    prompt_tokens: Optional[int] = None
-    completion_tokens: Optional[int] = None
-    total_tokens: Optional[int] = None
-    cost_usd: Optional[float] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    cost_usd: float | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,7 @@ class Measure:
 
     name: str
     value: float
-    details: Dict[str, Any] = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -131,5 +132,5 @@ class AggregateScore:
 
     prompt_id: str
     overall: float
-    components: Dict[str, float]
-    details: Dict[str, Any] = field(default_factory=dict)
+    components: dict[str, float]
+    details: dict[str, Any] = field(default_factory=dict)

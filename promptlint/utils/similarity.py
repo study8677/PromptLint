@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-import json
+import math
 import re
 from difflib import SequenceMatcher
-from typing import Dict
 
+from promptlint.utils.data import strict_loads
 from promptlint.utils.text import non_empty_lines, tokenize
 
 
 def sequence_similarity(a: str, b: str) -> float:
+    if max(len(a), len(b)) > 8192:
+        from collections import Counter
+
+        return 2 * sum((Counter(a) & Counter(b)).values()) / (len(a) + len(b))
     return SequenceMatcher(None, a, b).ratio()
 
 
@@ -22,7 +26,7 @@ def jaccard_similarity(a: str, b: str) -> float:
     return len(tokens_a & tokens_b) / len(tokens_a | tokens_b)
 
 
-def structural_signature(text: str) -> Dict[str, float]:
+def structural_signature(text: str) -> dict[str, float]:
     lines = non_empty_lines(text)
     line_count = len(lines)
     bullet_count = sum(1 for line in lines if re.match(r"^\s*[-*]\s+", line))
@@ -30,9 +34,9 @@ def structural_signature(text: str) -> Dict[str, float]:
     code_block_count = text.count("```")
     has_json = 0.0
     try:
-        json.loads(text)
+        strict_loads(text)
         has_json = 1.0
-    except Exception:
+    except (ValueError, RecursionError):
         has_json = 0.0
 
     avg_line_len = 0.0
@@ -62,12 +66,10 @@ def structural_similarity(a: str, b: str) -> float:
     for key in ("code_block_count", "has_json"):
         scores.append(1.0 if sig_a[key] == sig_b[key] else 0.0)
 
-    if not scores:
-        return 0.0
     return sum(scores) / len(scores)
 
 
-def combined_similarity(a: str, b: str) -> Dict[str, float]:
+def combined_similarity(a: str, b: str) -> dict[str, float]:
     seq = sequence_similarity(a, b)
     jac = jaccard_similarity(a, b)
     struct = structural_similarity(a, b)
@@ -80,7 +82,7 @@ def combined_similarity(a: str, b: str) -> Dict[str, float]:
     }
 
 
-def average_pairwise_similarity(texts: list[str]) -> Dict[str, float]:
+def average_pairwise_similarity(texts: list[str]) -> dict[str, float]:
     if len(texts) < 2:
         return {"combined": 1.0, "sequence": 1.0, "jaccard": 1.0, "structure": 1.0}
     total = {"combined": 0.0, "sequence": 0.0, "jaccard": 0.0, "structure": 0.0}
@@ -95,4 +97,4 @@ def average_pairwise_similarity(texts: list[str]) -> Dict[str, float]:
 
 
 def clamp(value: float) -> float:
-    return max(0.0, min(1.0, value))
+    return 0.0 if math.isnan(value) else max(0.0, min(1.0, value))

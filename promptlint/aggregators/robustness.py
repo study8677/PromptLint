@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from collections.abc import Sequence
 
 from promptlint.aggregators.base import Aggregator
 from promptlint.core.types import AggregateScore, Measure, Prompt
+from promptlint.utils.data import finite
 from promptlint.utils.similarity import clamp
 
 
@@ -14,29 +15,32 @@ class RobustnessAggregator(Aggregator):
     name = "robustness"
 
     def aggregate(self, prompt: Prompt, measures: Sequence[Measure]) -> AggregateScore:
-        if not measures:
-            return AggregateScore(prompt_id=prompt.id, overall=0.0, components={})
-
-        total_weight = 0.0
-        weighted_log_sum = 0.0
         components = {}
         weights = {}
-        values = []
+        seen: set[str] = set()
         for measure in measures:
-            weight = float(measure.details.get("weight", 1.0))
-            value = clamp(float(measure.value))
-            if weight <= 0.0:
-                continue
-            total_weight += weight
-            weighted_log_sum += weight * math.log(max(value, 1e-6))
-            components[measure.name] = value
-            weights[measure.name] = weight
-            values.append(value)
-
-        if not total_weight:
-            return AggregateScore(prompt_id=prompt.id, overall=0.0, components=components)
-
-        base_score = math.exp(weighted_log_sum / total_weight)
+            if measure.name in seen:
+                raise ValueError(f"Duplicate measure: {measure.name}")
+            seen.add(measure.name)
+            weight = measure.details.get("weight", 1.0)
+            if not finite(weight) or weight < 0 or not finite(measure.value):
+                raise ValueError(f"Invalid weight or score: {measure.name}")
+            if weight:
+                components[measure.name] = clamp(measure.value)
+                weights[measure.name] = weight
+        if not weights:
+            return AggregateScore(prompt.id, 0.0, {})
+        scale = max(weights.values())
+        normalized = {k: w / scale for k, w in weights.items()}
+        weighted_log_sum = sum(
+            w * math.log(max(components[k], 1e-6)) for k, w in normalized.items()
+        )
+        values = list(components.values())
+        base_score = (
+            0.0
+            if components.get("success_rate") == 0
+            else math.exp(weighted_log_sum / sum(normalized.values()))
+        )
         penalty = _stability_penalty(components)
         overall = clamp(base_score * penalty)
         return AggregateScore(
@@ -47,8 +51,8 @@ class RobustnessAggregator(Aggregator):
                 "method": "weighted_geometric_mean",
                 "base_score": base_score,
                 "penalty": penalty,
-                "min_component": min(values) if values else None,
-                "spread": (max(values) - min(values)) if len(values) > 1 else 0.0,
+                "min_component": min(values),
+                "spread": max(values) - min(values),
                 "weights": weights,
             },
         )

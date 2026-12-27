@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from typing import Sequence
+import html
+from collections.abc import Sequence
 
 from promptlint.core.types import AggregateScore
 from promptlint.reporting.base import ReportRenderer
+from promptlint.utils.data import finite
+from promptlint.utils.similarity import clamp
 
 
 class HtmlReport(ReportRenderer):
@@ -16,8 +19,8 @@ class HtmlReport(ReportRenderer):
             rows.append(
                 "<tr>"
                 f"<td>{_escape(score.prompt_id)}</td>"
-                f"<td>{score.overall:.3f}</td>"
-                f"<td>{'' if cost is None else f'{cost:.4f}'}</td>"
+                f"<td>{clamp(score.overall):.3f}</td>"
+                f"<td>{'' if not finite(cost) else f'{cost:.4f}'}</td>"
                 "</tr>"
             )
 
@@ -30,8 +33,8 @@ class HtmlReport(ReportRenderer):
 
 def _render_prompt(score: AggregateScore) -> str:
     components = []
-    for name in sorted(score.components):
-        value = score.components[name]
+    for name in sorted(score.components, key=str):
+        value = clamp(score.components[name])
         components.append(
             "<div class='component'>"
             f"<div class='label'>{_escape(name)}</div>"
@@ -50,7 +53,7 @@ def _render_prompt(score: AggregateScore) -> str:
     return (
         "<section class='prompt'>"
         f"<h2>{_escape(score.prompt_id)}</h2>"
-        f"<div class='overall'>Overall: {score.overall:.3f}</div>"
+        f"<div class='overall'>Overall: {clamp(score.overall):.3f}</div>"
         "<div class='components'>"
         + "".join(components)
         + "</div>"
@@ -70,6 +73,7 @@ def _wrap_html(table_rows: str, sections: str) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'" />
   <title>PromptLint Report</title>
   <style>
     :root {{
@@ -197,11 +201,5 @@ def _wrap_html(table_rows: str, sections: str) -> str:
 </html>"""
 
 
-def _escape(value: str) -> str:
-    return (
-        value.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&#39;")
-    )
+def _escape(value: object) -> str:
+    return html.escape(str(value), quote=True)

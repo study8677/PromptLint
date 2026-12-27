@@ -1,17 +1,35 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
-from typing import Dict, List, Sequence, Tuple
+from collections.abc import Sequence
+from dataclasses import replace
+from itertools import combinations
+from typing import Any
 
 from promptlint.core.types import Measure, Prompt, RunResult
 from promptlint.evaluators.base import Evaluator
 from promptlint.evaluators.constraints import evaluate_constraint
-from promptlint.utils.embeddings import average_pairwise_cosine
-from promptlint.utils.similarity import average_pairwise_similarity, clamp
+from promptlint.utils.data import finite, strict_loads
+from promptlint.utils.embeddings import cosine_similarity, valid_vector
+from promptlint.utils.similarity import clamp, combined_similarity
+
+FORMATS = {
+    "json",
+    "json_object",
+    "bullets",
+    "bullet",
+    "list",
+    "numbered_list",
+    "numbered",
+    "steps",
+    "code",
+    "table",
+}
 
 
 class RobustnessEvaluator(Evaluator):
-    """Default evaluator producing robustness-related measures."""
+    """Compare only successful runs varying the dimension under test."""
 
     name = "robustness"
 
@@ -25,242 +43,134 @@ class RobustnessEvaluator(Evaluator):
         }
 
     def evaluate(self, prompt: Prompt, runs: Sequence[RunResult]) -> Sequence[Measure]:
-        measures: List[Measure] = []
-
-        constraint_value, constraint_details = self._constraint_adherence(prompt, runs)
-        constraint_weight = (
-            self.weights["constraint_adherence"]
-            if constraint_details["constraint_count"] > 0
-            else 0.0
+        expected = prompt.metadata.get("expected_format")
+        matched = sum(
+            run.success and _matches_format(run.output.text, expected) for run in runs
         )
-        measures.append(
+        success = sum(run.success for run in runs) / len(runs) if runs else 0.0
+        measures = [
+            _adherence(prompt, runs),
+            _comparison(runs, across_models=True),
+            _comparison(runs, across_models=False),
             Measure(
-                name="constraint_adherence",
-                value=constraint_value,
-                details={**constraint_details, "weight": constraint_weight},
+                "task_alignment",
+                matched / len(runs) if runs else 0.0,
+                {"has_signal": expected is not None, "expected_format": expected},
+            ),
+            Measure("success_rate", success, {"total": len(runs), "failure_rate": 1 - success}),
+        ]
+        for measure in measures:
+            measure.details["weight"] = (
+                self.weights[measure.name] if measure.details.get("has_signal", True) else 0.0
             )
-        )
-
-        cm_value, cm_details = self._cross_model_consistency(runs)
-        measures.append(
-            Measure(
-                name="cross_model_consistency",
-                value=cm_value,
-                details={**cm_details, "weight": self.weights["cross_model_consistency"]},
-            )
-        )
-
-        st_value, st_details = self._cross_temperature_stability(runs)
-        measures.append(
-            Measure(
-                name="cross_temperature_stability",
-                value=st_value,
-                details={**st_details, "weight": self.weights["cross_temperature_stability"]},
-            )
-        )
-
-        ta_value, ta_details = self._task_alignment(prompt, runs, constraint_value)
-        ta_weight = (
-            self.weights["task_alignment"] if ta_details["has_signal"] else 0.0
-        )
-        measures.append(
-            Measure(
-                name="task_alignment",
-                value=ta_value,
-                details={**ta_details, "weight": ta_weight},
-            )
-        )
-
-        sr_value, sr_details = self._success_rate(runs)
-        measures.append(
-            Measure(
-                name="success_rate",
-                value=sr_value,
-                details={**sr_details, "weight": self.weights["success_rate"]},
-            )
-        )
-
         return measures
 
-    def _constraint_adherence(
-        self, prompt: Prompt, runs: Sequence[RunResult]
-    ) -> Tuple[float, Dict[str, object]]:
-        if not runs:
-            return 0.0, {"constraint_count": len(prompt.constraints)}
 
-        if not prompt.constraints:
-            return 1.0, {"constraint_count": 0, "note": "no constraints"}
-
-        per_run_scores = []
-        per_constraint = {constraint.name: [] for constraint in prompt.constraints}
+def _adherence(prompt: Prompt, runs: Sequence[RunResult]) -> Measure:
+    details: dict[str, Any] = {"constraint_count": len(prompt.constraints), "constraints": {}}
+    weights = []
+    scores = []
+    for constraint in prompt.constraints:
+        weights.append(constraint.weight)
+        total = 0.0
         for run in runs:
-            weights = []
-            scores = []
-            for constraint in prompt.constraints:
+            if run.success:
                 result = evaluate_constraint(run.output.text, constraint)
-                per_constraint[constraint.name].append(result.score)
-                weights.append(constraint.weight)
-                scores.append(result.score)
-
-            weighted = _weighted_average(scores, weights)
-            per_run_scores.append(weighted)
-
-        overall = sum(per_run_scores) / len(per_run_scores)
-        details: Dict[str, object] = {
-            "constraint_count": len(prompt.constraints),
-            "per_run_avg": overall,
-        }
-        for name, values in per_constraint.items():
-            if values:
-                details[f"constraint_{name}"] = sum(values) / len(values)
-        return clamp(overall), details
-
-    def _cross_model_consistency(
-        self, runs: Sequence[RunResult]
-    ) -> Tuple[float, Dict[str, object]]:
-        by_sampling: Dict[Tuple[float, float, int], List[RunResult]] = defaultdict(list)
-        for run in runs:
-            key = (
-                run.sampling.temperature,
-                run.sampling.top_p,
-                run.sampling.max_tokens,
-            )
-            by_sampling[key].append(run)
-
-        if not by_sampling:
-            return 0.0, {"groups": 0}
-
-        scores = []
-        text_scores = []
-        embedding_scores = []
-        for runs_group in by_sampling.values():
-            score, details = _group_similarity(runs_group)
-            scores.append(score)
-            if details.get("text") is not None:
-                text_scores.append(details["text"])
-            if details.get("semantic") is not None:
-                embedding_scores.append(details["semantic"])
-
-        overall = sum(scores) / len(scores)
-        details: Dict[str, object] = {"groups": len(by_sampling)}
-        if text_scores:
-            details["text_similarity"] = sum(text_scores) / len(text_scores)
-        if embedding_scores:
-            details["semantic_similarity"] = sum(embedding_scores) / len(embedding_scores)
-        return clamp(overall), details
-
-    def _cross_temperature_stability(
-        self, runs: Sequence[RunResult]
-    ) -> Tuple[float, Dict[str, object]]:
-        by_model: Dict[str, List[RunResult]] = defaultdict(list)
-        for run in runs:
-            model_key = f"{run.model.provider}:{run.model.name}"
-            by_model[model_key].append(run)
-
-        if not by_model:
-            return 0.0, {"models": 0}
-
-        scores = []
-        text_scores = []
-        embedding_scores = []
-        for runs_group in by_model.values():
-            score, details = _group_similarity(runs_group)
-            scores.append(score)
-            if details.get("text") is not None:
-                text_scores.append(details["text"])
-            if details.get("semantic") is not None:
-                embedding_scores.append(details["semantic"])
-
-        overall = sum(scores) / len(scores)
-        details: Dict[str, object] = {"models": len(by_model)}
-        if text_scores:
-            details["text_similarity"] = sum(text_scores) / len(text_scores)
-        if embedding_scores:
-            details["semantic_similarity"] = sum(embedding_scores) / len(embedding_scores)
-        return clamp(overall), details
-
-    def _task_alignment(
-        self, prompt: Prompt, runs: Sequence[RunResult], fallback: float
-    ) -> Tuple[float, Dict[str, object]]:
-        expected_format = (prompt.metadata.get("expected_format") or "").lower()
-        if not expected_format:
-            has_signal = bool(prompt.constraints)
-            return (
-                clamp(fallback),
-                {"has_signal": has_signal, "note": "fallback_to_constraints"},
-            )
-
-        scores = []
-        for run in runs:
-            scores.append(1.0 if _matches_format(run.output.text, expected_format) else 0.0)
-
-        if not scores:
-            return 0.0, {"has_signal": True, "expected_format": expected_format}
-
-        return (
-            sum(scores) / len(scores),
-            {"has_signal": True, "expected_format": expected_format},
-        )
-
-    def _success_rate(self, runs: Sequence[RunResult]) -> Tuple[float, Dict[str, object]]:
-        if not runs:
-            return 0.0, {"total": 0, "failure_rate": 1.0}
-        failures = sum(1 for run in runs if not run.success)
-        total = len(runs)
-        failure_rate = failures / total if total else 1.0
-        return (1.0 - failure_rate), {"total": total, "failure_rate": failure_rate}
+                total += result.score
+                if "error" in result.details:
+                    details.setdefault("errors", {})[constraint.name] = result.details["error"]
+        score = total / len(runs) if runs else 0.0
+        scores.append(score)
+        details["constraints"][constraint.name] = score
+        # Retain existing flat scores for readers of earlier run reports.
+        details.setdefault(f"constraint_{constraint.name}", score)
+    overall = _weighted_average(scores, weights)
+    details.update(per_run_avg=overall, has_signal=any(weights))
+    return Measure("constraint_adherence", overall, details)
 
 
-def _weighted_average(values: List[float], weights: List[float]) -> float:
-    if not values:
+def _weighted_average(values: list[float], weights: list[float]) -> float:
+    if len(values) != len(weights) or any(not finite(w) or w < 0 for w in weights):
+        raise ValueError("Invalid constraint weights")
+    scale = max(weights, default=0.0)
+    if not scale:
         return 0.0
-    total_weight = sum(weights) if weights else 0.0
-    if total_weight == 0:
-        return sum(values) / len(values)
-    return sum(value * weight for value, weight in zip(values, weights)) / total_weight
+    normalized = [weight / scale for weight in weights]
+    return clamp(
+        sum(value * weight for value, weight in zip(values, normalized)) / sum(normalized)
+    )
 
 
-def _group_similarity(runs: Sequence[RunResult]) -> Tuple[float, Dict[str, float]]:
-    outputs = [run.output.text for run in runs]
-    text_sim = average_pairwise_similarity(outputs)["combined"]
-    vectors = [run.metadata.get("embedding") for run in runs if run.metadata.get("embedding")]
-    if len(vectors) >= 2:
-        emb_sim = average_pairwise_cosine(vectors)
-        combined = clamp((0.7 * emb_sim) + (0.3 * text_sim))
-        return combined, {"text": text_sim, "semantic": emb_sim}
-    return clamp(text_sim), {"text": text_sim}
+def _comparison(runs: Sequence[RunResult], across_models: bool) -> Measure:
+    groups: dict[object, list[RunResult]] = defaultdict(list)
+    for run in runs:
+        if run.success:
+            key: object = (
+                run.sampling
+                if across_models
+                else (run.model.provider, run.model.name, replace(run.sampling, temperature=0))
+            )
+            groups[key].append(run)
+
+    scores = []
+    text_scores = []
+    semantic_scores = []
+    details: dict[str, Any] = {}
+    for group in groups.values():
+        text_total = combined_total = semantic_total = 0.0
+        pairs = embedded = 0
+        for a, b in combinations(group, 2):
+            if across_models:
+                if (a.model.provider, a.model.name) == (b.model.provider, b.model.name):
+                    continue
+            elif a.sampling.temperature == b.sampling.temperature:
+                continue
+            pairs += 1
+            score = combined_similarity(a.output.text, b.output.text)["combined"]
+            text_total += score
+            left, right = a.metadata.get("embedding"), b.metadata.get("embedding")
+            if isinstance(left, list) and isinstance(right, list):
+                if len(left) != len(right):
+                    details["dimension_mismatch"] = True
+                elif valid_vector(left) and valid_vector(right):
+                    semantic = cosine_similarity(left, right)
+                    semantic_total += semantic
+                    embedded += 1
+                    score = 0.7 * semantic + 0.3 * score
+            combined_total += score
+        if pairs:
+            scores.append(combined_total / pairs)
+            text_scores.append(text_total / pairs)
+        if embedded:
+            semantic_scores.append(semantic_total / embedded)
+
+    details["groups" if across_models else "models"] = len(scores)
+    details["has_signal"] = bool(scores)
+    if text_scores:
+        details["text_similarity"] = sum(text_scores) / len(text_scores)
+    if semantic_scores:
+        details["semantic_similarity"] = sum(semantic_scores) / len(semantic_scores)
+    return Measure(
+        "cross_model_consistency" if across_models else "cross_temperature_stability",
+        clamp(sum(scores) / len(scores)) if scores else 0.0,
+        details,
+    )
 
 
-def _matches_format(text: str, expected_format: str) -> bool:
-    if expected_format in {"json", "json_object"}:
-        return _is_json(text)
-    if expected_format in {"bullets", "bullet", "list"}:
-        return _has_bullets(text)
-    if expected_format in {"numbered_list", "numbered", "steps"}:
-        return _has_numbered_list(text)
-    if expected_format == "code":
-        return "```" in text
-    if expected_format == "table":
-        return "|" in text and "---" in text
-    return True
-
-
-def _is_json(text: str) -> bool:
-    import json
-
-    try:
-        json.loads(text)
-        return True
-    except Exception:
+def _matches_format(text: str, expected_format: object) -> bool:
+    if not isinstance(expected_format, str):
         return False
-
-
-def _has_bullets(text: str) -> bool:
-    return any(line.strip().startswith(('-', '*')) for line in text.splitlines())
-
-
-def _has_numbered_list(text: str) -> bool:
-    for line in text.splitlines():
-        if line.strip().startswith(tuple(str(i) + "." for i in range(1, 10))):
-            return True
-    return False
+    kind = expected_format.lower()
+    if kind in {"json", "json_object"}:
+        try:
+            data = strict_loads(text)
+            return kind == "json" or isinstance(data, dict)
+        except (ValueError, RecursionError):
+            return False
+    if kind in {"bullets", "bullet", "list"}:
+        return any(re.match(r"^\s*[-*]\s+", line) for line in text.splitlines())
+    if kind in {"numbered_list", "numbered", "steps"}:
+        return any(re.match(r"^\s*\d+\.\s+", line) for line in text.splitlines())
+    if kind == "code":
+        return "```" in text
+    return kind == "table" and "|" in text and "---" in text

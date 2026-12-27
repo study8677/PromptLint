@@ -1,46 +1,29 @@
 from __future__ import annotations
 
-import os
-from typing import Any, Dict, Optional
-
-import httpx
-from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
+from typing import Any
 
 from promptlint.core.types import ModelOutput, ModelSpec, Prompt, ProviderConfig, SamplingConfig
 from promptlint.providers.base import ModelProvider
+from promptlint.providers.http import JsonClient, ProviderError, RetryableProviderError
+from promptlint.utils.data import redact
+
+__all__ = ["OpenAICompatibleProvider", "ProviderError", "RetryableProviderError"]
 
 
-class ProviderError(Exception):
-    """Non-retryable provider error."""
-
-
-class RetryableProviderError(ProviderError):
-    """Retryable provider error."""
-
-
-class OpenAICompatibleProvider(ModelProvider):
+class OpenAICompatibleProvider(JsonClient, ModelProvider):
     """OpenAI-compatible provider using /chat/completions."""
 
     def __init__(self, config: ProviderConfig) -> None:
         super().__init__(config)
         self.name = config.name
-        self._client = httpx.AsyncClient()
 
     async def generate_async(
         self, prompt: Prompt, model: ModelSpec, sampling: SamplingConfig
     ) -> ModelOutput:
-        config = self._require_config()
-        api_base = _resolve_api_base(config)
-        api_key = _resolve_api_key(config)
-        endpoint = config.metadata.get("endpoint", "chat/completions")
-        url = f"{api_base.rstrip('/')}/{endpoint.lstrip('/')}"
-
-        headers: Dict[str, str] = {"Content-Type": "application/json"}
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        headers.update(config.metadata.get("headers", {}) or {})
-
-        payload: Dict[str, Any] = {
+        config = self.config
+        if config is None:
+            raise ProviderError("Provider config is required")
+        payload: dict[str, Any] = {
             "model": model.name,
             "messages": [{"role": "user", "content": prompt.text}],
             "temperature": sampling.temperature,
@@ -49,105 +32,46 @@ class OpenAICompatibleProvider(ModelProvider):
         }
         if sampling.seed is not None:
             payload["seed"] = sampling.seed
-        payload.update(config.metadata.get("params", {}) or {})
-
-        response_payload = await self._post_json(
-            url=url,
-            headers=headers,
-            payload=payload,
-            timeout=config.timeout_s or 60,
-            max_retries=config.max_retries,
+        params = config.metadata.get("params", {})
+        if not isinstance(params, dict):
+            raise ProviderError("metadata.params must be a mapping")
+        payload.update(params)
+        data = await self.post_json(config, payload)
+        return ModelOutput(
+            _extract_text(data), {"response": redact(data)}, _extract_usage(data)
         )
 
-        output_text = _extract_text(response_payload)
-        usage = _extract_usage(response_payload)
-        return ModelOutput(text=output_text, raw={"response": response_payload}, usage=usage)
 
-    async def aclose(self) -> None:
-        await self._client.aclose()
-
-    def _require_config(self) -> ProviderConfig:
-        if self.config is None:
-            raise RuntimeError("Provider config is required")
-        return self.config
-
-    async def _post_json(
-        self,
-        url: str,
-        headers: Dict[str, str],
-        payload: Dict[str, Any],
-        timeout: float,
-        max_retries: int,
-    ) -> Dict[str, Any]:
-        retrying = AsyncRetrying(
-            stop=stop_after_attempt(max_retries),
-            wait=wait_exponential_jitter(min=1, max=20),
-            retry=retry_if_exception_type(RetryableProviderError),
-            reraise=True,
-        )
-
-        async for attempt in retrying:
-            with attempt:
-                try:
-                    response = await self._client.post(
-                        url, headers=headers, json=payload, timeout=timeout
-                    )
-                except httpx.RequestError as exc:
-                    raise RetryableProviderError(str(exc)) from exc
-
-                if response.status_code in {429, 500, 502, 503, 504}:
-                    raise RetryableProviderError(
-                        f"HTTP {response.status_code}: {response.text}"
-                    )
-                if response.status_code >= 400:
-                    raise ProviderError(
-                        f"HTTP {response.status_code}: {response.text}"
-                    )
-
-                return response.json()
-
-        raise ProviderError("Provider request failed")
+def _extract_text(payload: dict[str, Any]) -> str:
+    if isinstance(payload, dict):
+        choices = payload.get("choices")
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            choice = choices[0]
+            message = choice.get("message")
+            text = message.get("content") if isinstance(message, dict) else None
+            if text is None:
+                text = choice.get("text")
+        else:
+            text = payload.get("output_text")
+            if text is None:
+                text = payload.get("content")
+        if isinstance(text, str):
+            return text
+    raise ProviderError("Missing or malformed response text")
 
 
-def _resolve_api_base(config: ProviderConfig) -> str:
-    if config.api_base:
-        return config.api_base
-    if config.name == "openai":
-        return "https://api.openai.com/v1"
-    raise RuntimeError(f"api_base is required for provider {config.name}")
-
-
-def _resolve_api_key(config: ProviderConfig) -> Optional[str]:
-    if not config.api_key_env:
-        return None
-    api_key = os.getenv(config.api_key_env)
-    if not api_key:
-        raise RuntimeError(
-            f"Missing API key env var: {config.api_key_env} for provider {config.name}"
-        )
-    return api_key
-
-
-def _extract_text(payload: Dict[str, Any]) -> str:
-    if "choices" in payload and payload["choices"]:
-        choice = payload["choices"][0]
-        message = choice.get("message")
-        if isinstance(message, dict) and message.get("content") is not None:
-            return str(message["content"])
-        if choice.get("text") is not None:
-            return str(choice["text"])
-    if payload.get("output_text") is not None:
-        return str(payload["output_text"])
-    if payload.get("content") is not None:
-        return str(payload["content"])
-    return ""
-
-
-def _extract_usage(payload: Dict[str, Any]) -> Dict[str, int]:
-    usage = payload.get("usage") or {}
-    result: Dict[str, int] = {}
-    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
-        value = usage.get(key)
-        if isinstance(value, int):
-            result[key] = value
-    return result
+def _extract_usage(payload: dict[str, Any]) -> dict[str, int]:
+    if not isinstance(payload, dict):
+        raise ProviderError("Malformed usage")
+    usage = payload.get("usage")
+    if usage is None:
+        return {}
+    if not isinstance(usage, dict):
+        raise ProviderError("Malformed usage")
+    return {
+        k: v
+        for k, v in usage.items()
+        if k in ("prompt_tokens", "completion_tokens", "total_tokens")
+        and type(v) is int
+        and 0 <= v <= 2**63 - 1
+    }

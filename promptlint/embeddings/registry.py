@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from typing import Optional
-
 from promptlint.core.types import EmbeddingConfig, ProviderConfig
 from promptlint.embeddings.openai_compatible import OpenAICompatibleEmbedder
 
 
 def build_embedder(
-    providers: dict[str, ProviderConfig], config: Optional[EmbeddingConfig]
-) -> Optional[OpenAICompatibleEmbedder]:
+    providers: dict[str, ProviderConfig], config: EmbeddingConfig | None
+) -> OpenAICompatibleEmbedder | None:
     if not config:
         return None
     provider = providers.get(config.provider)

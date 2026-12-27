@@ -1,160 +1,143 @@
 from __future__ import annotations
 
-import json
 import re
-from typing import Any, Dict, Tuple
+from dataclasses import dataclass
+from typing import Any
 
 from promptlint.core.types import Constraint
-from promptlint.utils.text import non_empty_lines
+from promptlint.utils.data import strict_loads
+from promptlint.utils.text import (
+    MATCH_TIMEOUT,
+    MAX_INPUT,
+    compile_pattern,
+    match_lines,
+    non_empty_lines,
+    tokenize,
+)
 
 
+@dataclass
 class ConstraintResult:
-    def __init__(self, score: float, details: Dict[str, Any]) -> None:
-        self.score = score
-        self.details = details
+    score: float
+    details: dict[str, Any]
+
+
+def _terms(rules: dict[str, Any]) -> list[str]:
+    terms = rules.get("terms", [rules.get("term")])
+    if (
+        not isinstance(terms, list)
+        or not terms
+        or not all(isinstance(t, str) and t for t in terms)
+    ):
+        raise ValueError("terms must be a non-empty list of non-empty strings")
+    return terms
+
+
+def validate_rules(rules: dict[str, Any]) -> None:
+    if not isinstance(rules, dict):
+        raise ValueError("expected a mapping")
+    if not rules:
+        return
+    kind = rules.get("type")
+    if kind in ("count", "regex", "all_lines_match"):
+        pattern = rules.get("pattern")
+        if not isinstance(pattern, str):
+            raise ValueError("pattern must be a string")
+        compile_pattern(pattern, kind == "regex")
+    elif kind == "json":
+        if rules.get("expect", "object") not in ("object", "array"):
+            raise ValueError("expect must be object or array")
+    elif kind == "length":
+        if rules.get("unit", "chars") not in ("chars", "words", "lines"):
+            raise ValueError("unit must be chars, words or lines")
+    elif kind in ("contains", "not_contains"):
+        _terms(rules)
+        if rules.get("match", "any") not in ("all", "any"):
+            raise ValueError("match must be any or all")
+    else:
+        raise ValueError("unknown rule type")
+    if kind in ("count", "length"):
+        keys = {"min", "max", "exact"} & rules.keys()
+        if not keys:
+            raise ValueError("expected min, max or exact")
+        for key in keys:
+            if type(rules[key]) is not int or rules[key] < 0:
+                raise ValueError(f"{key} must be a non-negative integer")
+        low = rules.get("min", 0)
+        if not low <= rules.get("exact", low) <= rules.get("max", float("inf")):
+            raise ValueError("inconsistent min, max or exact")
 
 
 def evaluate_constraint(text: str, constraint: Constraint) -> ConstraintResult:
-    rules = constraint.rules or {}
-    if rules:
-        return _evaluate_rules(text, rules)
-    return _heuristic_constraint(text, constraint)
-
-
-def _evaluate_rules(text: str, rules: Dict[str, Any]) -> ConstraintResult:
-    rule_type = rules.get("type")
-    if rule_type == "count":
-        return _rule_count(text, rules)
-    if rule_type == "all_lines_match":
-        return _rule_all_lines_match(text, rules)
-    if rule_type == "regex":
-        return _rule_regex(text, rules)
-    if rule_type == "json":
-        return _rule_json(text, rules)
-    if rule_type == "length":
-        return _rule_length(text, rules)
-    if rule_type == "contains":
-        return _rule_contains(text, rules, negate=False)
-    if rule_type == "not_contains":
-        return _rule_contains(text, rules, negate=True)
-
-    return ConstraintResult(
-        0.0,
-        {"status": "unknown_rule", "rule_type": rule_type},
-    )
-
-
-def _rule_count(text: str, rules: Dict[str, Any]) -> ConstraintResult:
-    pattern = rules.get("pattern", ".*")
-    regex = re.compile(pattern)
-    lines = non_empty_lines(text)
-    count = sum(1 for line in lines if regex.search(line))
-
-    exact = rules.get("exact")
-    minimum = rules.get("min")
-    maximum = rules.get("max")
-
-    passed = True
-    if exact is not None:
-        passed = count == int(exact)
-    if minimum is not None:
-        passed = passed and count >= int(minimum)
-    if maximum is not None:
-        passed = passed and count <= int(maximum)
-
-    score = 1.0 if passed else 0.0
-    return ConstraintResult(
-        score,
-        {"status": "ok" if passed else "fail", "count": count},
-    )
-
-
-def _rule_all_lines_match(text: str, rules: Dict[str, Any]) -> ConstraintResult:
-    pattern = rules.get("pattern", ".*")
-    regex = re.compile(pattern)
-    lines = non_empty_lines(text)
-    if not lines:
-        return ConstraintResult(0.0, {"status": "empty"})
-    matched = sum(1 for line in lines if regex.search(line))
-    passed = matched == len(lines)
-    score = 1.0 if passed else matched / len(lines)
-    return ConstraintResult(
-        score,
-        {"status": "ok" if passed else "partial", "matched": matched, "total": len(lines)},
-    )
-
-
-def _rule_regex(text: str, rules: Dict[str, Any]) -> ConstraintResult:
-    pattern = rules.get("pattern", "")
-    if not pattern:
-        return ConstraintResult(0.0, {"status": "missing_pattern"})
-    regex = re.compile(pattern, re.DOTALL)
-    passed = bool(regex.search(text))
-    return ConstraintResult(1.0 if passed else 0.0, {"status": "ok" if passed else "fail"})
-
-
-def _rule_json(text: str, rules: Dict[str, Any]) -> ConstraintResult:
+    rules = constraint.rules
     try:
-        payload = json.loads(text)
-    except Exception:
-        return ConstraintResult(0.0, {"status": "invalid_json"})
-
-    expect = rules.get("expect")
-    if expect == "object" and not isinstance(payload, dict):
-        return ConstraintResult(0.0, {"status": "not_object"})
-    if expect == "array" and not isinstance(payload, list):
-        return ConstraintResult(0.0, {"status": "not_array"})
-
-    return ConstraintResult(1.0, {"status": "ok"})
-
-
-def _rule_length(text: str, rules: Dict[str, Any]) -> ConstraintResult:
-    unit = rules.get("unit", "chars")
-    if unit == "words":
-        value = len(re.findall(r"\b\w+\b", text))
-    elif unit == "lines":
-        value = len(non_empty_lines(text))
-    else:
-        value = len(text)
-
-    minimum = rules.get("min")
-    maximum = rules.get("max")
-    passed = True
-    if minimum is not None:
-        passed = passed and value >= int(minimum)
-    if maximum is not None:
-        passed = passed and value <= int(maximum)
-
-    score = 1.0 if passed else 0.0
-    return ConstraintResult(score, {"status": "ok" if passed else "fail", "value": value})
+        validate_rules(rules)
+        if not rules:
+            desc = constraint.description.lower()
+            if re.search(r"\bjson\b", desc):
+                rules = {"type": "json", "expect": "object"}
+            elif re.search(r"\b(numbered|steps?)\b", desc):
+                rules = {"type": "count", "pattern": r"^\s*\d+\.\s+", "min": 1}
+            elif re.search(r"\b(bullets?|list)\b", desc):
+                rules = {"type": "count", "pattern": r"^\s*[-*]\s+", "min": 1}
+            else:
+                return ConstraintResult(0.5, {"status": "heuristic_default"})
+        return _evaluate_rules(text, rules)
+    except (ValueError, TimeoutError) as exc:
+        return ConstraintResult(0.0, {"status": "error", "error": str(exc)})
 
 
-def _rule_contains(text: str, rules: Dict[str, Any], negate: bool) -> ConstraintResult:
-    terms = rules.get("terms")
-    if not terms:
-        term = rules.get("term")
-        terms = [term] if term else []
-    matches = [term for term in terms if term and term in text]
-    passed = bool(matches)
-    if negate:
-        passed = not passed
-    score = 1.0 if passed else 0.0
-    return ConstraintResult(
-        score,
-        {
-            "status": "ok" if passed else "fail",
-            "matches": matches,
-            "negate": negate,
-        },
-    )
+def _result(passed: bool, **details: Any) -> ConstraintResult:
+    return ConstraintResult(float(passed), {"status": "ok" if passed else "fail", **details})
 
 
-def _heuristic_constraint(text: str, constraint: Constraint) -> ConstraintResult:
-    desc = (constraint.description or "").lower()
-    if "json" in desc:
-        return _rule_json(text, {"expect": "object"})
-    if "bullet" in desc or "list" in desc:
-        return _rule_count(text, {"pattern": r"^\s*[-*]\s+", "min": 1})
-    if "number" in desc or "step" in desc:
-        return _rule_count(text, {"pattern": r"^\s*\d+\.\s+", "min": 1})
-    return ConstraintResult(0.5, {"status": "heuristic_default"})
+def _evaluate_rules(text: str, rules: dict[str, Any]) -> ConstraintResult:
+    kind = rules["type"]
+    if kind in ("count", "all_lines_match", "regex") and len(text) > MAX_INPUT:
+        raise ValueError("regex input too long")
+    if kind == "regex":
+        return _result(
+            bool(compile_pattern(rules["pattern"], True).search(text, timeout=MATCH_TIMEOUT))
+        )
+    if kind == "all_lines_match":
+        lines = non_empty_lines(text)
+        if not lines:
+            return ConstraintResult(0.0, {"status": "empty"})
+        matched = match_lines(lines, rules["pattern"], False)
+        return ConstraintResult(
+            matched / len(lines),
+            {
+                "status": "ok" if matched == len(lines) else "partial",
+                "matched": matched,
+                "total": len(lines),
+            },
+        )
+    if kind in ("count", "length"):
+        if kind == "count":
+            value = match_lines(non_empty_lines(text), rules["pattern"], True)
+        elif rules.get("unit") == "words":
+            value = len(tokenize(text))
+        elif rules.get("unit") == "lines":
+            value = len(non_empty_lines(text))
+        else:
+            value = len(text)
+        passed = rules.get("min", 0) <= value <= rules.get("max", value) and value == rules.get(
+            "exact", value
+        )
+        return _result(passed, **{"count" if kind == "count" else "value": value})
+    if kind == "json":
+        try:
+            payload = strict_loads(text)
+        except (ValueError, RecursionError):
+            return ConstraintResult(0.0, {"status": "invalid_json"})
+        expected = rules.get("expect")
+        if expected == "object" and not isinstance(payload, dict):
+            return ConstraintResult(0.0, {"status": "not_object"})
+        if expected == "array" and not isinstance(payload, list):
+            return ConstraintResult(0.0, {"status": "not_array"})
+        return _result(True)
+    terms = _terms(rules)
+    matches = [term for term in terms if term in text]
+    found = len(matches) == len(terms) if rules.get("match") == "all" else bool(matches)
+    negate = kind == "not_contains"
+    return _result(found != negate, matches=matches, negate=negate)

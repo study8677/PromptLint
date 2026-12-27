@@ -1,28 +1,31 @@
 from __future__ import annotations
 
 import math
-from typing import Iterable, List
+from collections.abc import Iterable
+from itertools import combinations
+
+from promptlint.utils.data import finite
 
 
-def cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
-    if not vec_a or not vec_b or len(vec_a) != len(vec_b):
+def valid_vector(value: object) -> bool:
+    return isinstance(value, list) and bool(value) and all(finite(x) for x in value)
+
+
+def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
+    if not valid_vector(vec_a) or not valid_vector(vec_b) or len(vec_a) != len(vec_b):
         return 0.0
-    dot = sum(a * b for a, b in zip(vec_a, vec_b))
-    norm_a = math.sqrt(sum(a * a for a in vec_a))
-    norm_b = math.sqrt(sum(b * b for b in vec_b))
-    if norm_a == 0.0 or norm_b == 0.0:
+    scale_a, scale_b = max(map(abs, vec_a)), max(map(abs, vec_b))
+    if not scale_a or not scale_b:
         return 0.0
-    return dot / (norm_a * norm_b)
+    a = [x / scale_a for x in vec_a]
+    b = [x / scale_b for x in vec_b]
+    dot = sum(x * y for x, y in zip(a, b))
+    return max(0.0, min(1.0, dot / (math.hypot(*a) * math.hypot(*b))))
 
 
-def average_pairwise_cosine(vectors: Iterable[List[float]]) -> float:
+def average_pairwise_cosine(vectors: Iterable[list[float]]) -> float:
     vecs = list(vectors)
-    if len(vecs) < 2:
+    n = len(vecs)
+    if n < 2:
         return 1.0
-    total = 0.0
-    count = 0
-    for idx in range(len(vecs)):
-        for jdx in range(idx + 1, len(vecs)):
-            total += cosine_similarity(vecs[idx], vecs[jdx])
-            count += 1
-    return total / count if count else 0.0
+    return sum(cosine_similarity(a, b) for a, b in combinations(vecs, 2)) / (n * (n - 1) // 2)

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
-from typing import Sequence
+from collections.abc import Sequence
 
 from promptlint.core.types import AggregateScore
 from promptlint.reporting.base import ReportRenderer
+from promptlint.utils.data import dumps
 
 
 class JsonReport(ReportRenderer):
@@ -20,4 +20,4 @@ class JsonReport(ReportRenderer):
             }
             for score in scores
         ]
-        return json.dumps(payload, ensure_ascii=False, indent=2)
+        return dumps(payload)

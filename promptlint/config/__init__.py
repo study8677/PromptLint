@@ -1,5 +1,5 @@
 """Suite configuration loading."""
 
-from promptlint.config.loader import SuiteSpec, load_suite
+from promptlint.config.loader import ConfigError, SuiteSpec, load_suite
 
-__all__ = ["SuiteSpec", "load_suite"]
+__all__ = ["ConfigError", "SuiteSpec", "load_suite"]
