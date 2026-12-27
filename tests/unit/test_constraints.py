@@ -34,7 +34,10 @@ class ConstraintTests(unittest.TestCase):
             description="",
             kind="structure",
             weight=1.0,
-            rules={"type": "all_lines_match", "pattern": r"^\s*\d+\.",},
+            rules={
+                "type": "all_lines_match",
+                "pattern": r"^\s*\d+\.",
+            },
         )
         text = "1. a\n2. b\n"
         result = evaluate_constraint(text, constraint)

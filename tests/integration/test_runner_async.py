@@ -3,9 +3,9 @@ import unittest
 
 from promptlint.aggregators.robustness import RobustnessAggregator
 from promptlint.cache.sqlite_cache import CacheStore
+from promptlint.config.loader import SuiteSpec
 from promptlint.core.runner import SuiteRunner
 from promptlint.core.types import ModelOutput, ModelSpec, Prompt, RunConfig, SamplingConfig
-from promptlint.config.loader import SuiteSpec
 from promptlint.evaluators.robustness import RobustnessEvaluator
 from promptlint.ladder.ladder import ModelLadder
 from promptlint.providers.base import ModelProvider

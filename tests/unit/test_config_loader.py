@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from pathlib import Path
 
 from promptlint.config.loader import load_suite
 
@@ -46,11 +47,10 @@ prompts:
         rules:
           type: "json"
 """
-        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
-            handle.write(config)
-            path = handle.name
-
-        suite = load_suite(path)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "suite.yaml"
+            path.write_text(config, encoding="utf-8")
+            suite = load_suite(str(path))
         self.assertEqual(suite.name, "test-suite")
         self.assertEqual(suite.run.concurrency, 4)
         self.assertEqual(suite.run.embeddings.model, "text-embedding-3-small")
