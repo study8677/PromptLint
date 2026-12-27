@@ -1,3 +1,4 @@
+# Multi-provider example. Adapt model names and set all three API key variables before use.
 name: "basic-robustness"
 
 providers:
@@ -28,13 +29,14 @@ providers:
 
 run:
   concurrency: 8
-  cache_path: ".promptlint/cache.sqlite"
+  cache_path: ".promptlint/cache.sqlite"  # Relative to this YAML file
   use_cache: true
   embeddings:
     provider: "openai"
     model: "text-embedding-3-small"
     batch_size: 16
 
+# Higher tiers represent larger models. Equal tiers keep declaration order.
 ladder:
   name: "default"
   models:
@@ -72,11 +74,11 @@ prompts:
 
       Text:
       """
-      Replace this with your content.
+      Review the launch plan. Confirm owners. Test the rollback. Notify support.
       """
     constraints:
       - name: "format-bullets"
-        description: "Output exactly 4 bullets and start each with a verb."
+        description: "Output exactly 4 bullets."
         kind: "format"
         weight: 1.0
         rules:

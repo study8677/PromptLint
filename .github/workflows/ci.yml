@@ -1,0 +1,37 @@
+name: CI
+
+"on": [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install '.[dev]'
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy promptlint
+      - run: promptlint --help && promptlint --version
+      - name: Offline tests and coverage
+        run: |
+          python -m pytest -W error --cov=promptlint --cov-branch --cov-report=term --cov-report=json:coverage.json --cov-fail-under=90
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          totals = json.loads(Path("coverage.json").read_text())["totals"]
+          ratio = totals["covered_branches"] / totals["num_branches"]
+          print(f"Branch coverage {ratio:.2%}")
+          if ratio < 0.90:
+              raise SystemExit("Branch coverage below 90%")
+          PY

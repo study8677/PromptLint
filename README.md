@@ -14,18 +14,14 @@
 
 - **📉 The Model Ladder**: Don't just test on GPT-4. Verify your prompt works on cheaper/faster models (e.g., GPT-3.5, small OSS models) to save costs without sacrificing reliability.
 - **🧬 Semantic Consistency**: Beyond exact matches. Uses embedding similarity to check if different models mean the same thing, even if the words differ.
-- **🛡 Constraint Guards**: Automatically enforce JSON schemas, bullet counts, regex patterns, and more.
+- **🛡 Constraint Guards**: Automatically enforce JSON syntax and top-level object or array types, bullet counts, regex patterns, and more.
 - **⚡️ Async & Cached**: built for speed. Run massive suites concurrently with automatic caching to save API costs.
 
-## 🪜 The Model Ladder Philosophy
+## 🪜 Model ladder
 
-Constraints of production systems often force us to use smaller, faster models (e.g., Llama-3-8B, GPT-3.5) rather than the smartest available models (e.g., GPT-4o, Claude 3.5 Sonnet).
+Higher `tier` values mean larger models. Results use descending tiers with configuration order preserved for ties. In the example below, GPT-4o is tier 2 and GPT-3.5 Turbo is tier 1.
 
-**PromptLint** formalizes this by testing a "ladder" of models:
-1.  **Tier 1 (Oracle)**: The smartest model available. We assume its output is the "ground truth" or ideal response.
-2.  **Tier 2+ (Candidates)**: Smaller, cheaper models that we want to deploy.
-
-We measure **Consistency** by checking if Tier 2+ models deviate from Tier 1. If a small model matches the large model's intent (high semantic similarity) and structure, it is safe to deploy.
+Consistency compares successful outputs from distinct models pairwise at identical sampling settings. Agreement alone cannot establish factual correctness. See [metrics](docs/METRICS.md).
 
 ---
 
@@ -60,17 +56,16 @@ pip install -e .
 
 ### Run Your First Suite
 
-1.  Set your API key:
-    ```bash
-    export OPENAI_API_KEY=sk-...
-    ```
+Save the YAML below as `suite.yaml` and choose models available to your account. Running a suite sends prompt text to providers and can incur charges.
 
-2.  Run the example suite:
-    ```bash
-    promptlint --suite examples/suite.yaml --report report.html --report-format html
-    ```
+```bash
+export OPENAI_API_KEY=sk-...
+promptlint --suite suite.yaml --report-format html --no-progress
+```
 
-3.  Open `report.html` to see your robustness scores!
+Open `report.html` to inspect results. The [multi-provider example](examples/suite.yaml) also requires Together and local endpoints, model names and environment variables. Relative cache paths resolve against the suite directory. See [configuration](docs/CONFIG.md).
+
+`--runs-output runs.json` includes prompts and model responses. Review these before sharing. Use `--omit-embeddings` to skip vectors. Exit code 0 requires at least one success and passing the optional `--fail-under` threshold. Code 1 means invalid usage or configuration, 2 means runtime failure, all runs failed or a score below threshold, and 130 means interrupted.
 
 ---
 
@@ -89,10 +84,10 @@ providers:
 ladder:
   - name: "gpt-4o"
     provider: "openai"
-    tier: 1  # Reference model
+    tier: 2  # Larger model
   - name: "gpt-3.5-turbo"
     provider: "openai"
-    tier: 2  # Cheaper alternative
+    tier: 1  # Cheaper alternative
 
 # 3. Sampling Strategy
 sampling:
@@ -102,14 +97,14 @@ sampling:
 # 4. Prompts & Constraints
 prompts:
   - id: "summarize_email"
-    text: "Summarize this email in 3 bullet points: {{email_body}}"
+    text: "Summarize this email in 3 bullet points: Meeting moved to Friday at 10. Bring the draft. Confirm by Thursday."
     constraints:
       - name: "format_check"
         description: "Must be a list"
         rules:
            type: "count"
            pattern: "^\\s*[-*]"
-           min: 3
+           exact: 3
 ```
 
 ---
@@ -130,13 +125,13 @@ Aggregation uses a weighted geometric mean plus a stability penalty to avoid hid
 
 ---
 
-## 🧪 Tests
+## 🧪 Offline tests
 
-We believe in reliable tools. Run the test suite (Unit & Integration) to verify logic:
+Use pytest to run the full suite, including unittest cases, as in CI. HTTP tests use mock responses and a local loopback server.
 
 ```bash
-# Install test dependencies generally implied
-python -m unittest discover tests
+python -m pip install -e '.[dev]'
+python -m pytest -W error --cov=promptlint --cov-branch --cov-report=term
 ```
 
 ## License

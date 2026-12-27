@@ -13,18 +13,14 @@
 
 - **📉 模型阶梯 (The Model Ladder)**: 不要只在 GPT-4 上测试。验证您的 Prompt 是否能在更便宜/更快的模型（如 GPT-3.5, 小型开源模型）上工作，从而在不牺牲可靠性的前提下节省成本。
 - **🧬 语义一致性 (Semantic Consistency)**: 超越精确匹配。使用嵌入相似度 (Embedding Similarity) 来检查不同模型是否表达了相同的意思，即使它们的用词不同。
-- **🛡 约束守卫 (Constraint Guards)**: 自动强制执行 JSON Schema、项目符号计数、正则表达式模式等。
+- **🛡 约束守卫 (Constraint Guards)**: 自动强制执行 JSON 语法与顶层对象或数组类型、项目符号计数、正则表达式模式等。
 - **⚡️ 异步与缓存**: 专为速度而生。支持并发运行大型测试套件，并自动缓存以节省 API 成本。
 
-## 🪜 模型阶梯 (The Model Ladder) 哲学
+## 🪜 模型阶梯
 
-生产系统的限制往往迫使我们使用更小、更快的模型（如 Llama-3-8B, GPT-3.5），而不是最聪明的模型（如 GPT-4o, Claude 3.5 Sonnet）。
+`tier` 越大表示模型越大。结果按 tier 降序排列，同一 tier 内保留配置顺序。示例中 GPT-4o 为第 2 阶，GPT-3.5 Turbo 为第 1 阶。
 
-**PromptLint** 通过测试“模型阶梯”将这一过程标准化：
-1.  **第 1 阶 (Oracle/神谕)**: 可用的最聪明模型。我们假设其输出是“基本事实 (Ground Truth)”或理想响应。
-2.  **第 2+ 阶 (Candidates/候选)**: 我们希望部署的更小、更便宜的模型。
-
-我们通过检查第 2+ 阶模型是否偏离第 1 阶模型来衡量**一致性**。如果小模型的意图与大模型匹配（高语义相似度）且结构一致，则可以安全部署。
+跨模型一致性在完全相同的采样参数下，两两比较不同模型的成功输出。分数反映相似程度，不能证明事实正确。详见[评分说明](docs/METRICS.md)。
 
 ---
 
@@ -59,17 +55,16 @@ pip install -e .
 
 ### 运行您的第一个测试套件
 
-1.  设置 API Key:
-    ```bash
-    export OPENAI_API_KEY=sk-...
-    ```
+将下方 YAML 保存为 `suite.yaml`，根据实际可用模型调整名称。运行会向提供商发送提示词并可能产生费用。
 
-2.  运行示例套件:
-    ```bash
-    promptlint --suite examples/suite.yaml --report report.html --report-format html
-    ```
+```bash
+export OPENAI_API_KEY=sk-...
+promptlint --suite suite.yaml --report-format html --no-progress
+```
 
-3.  打开 `report.html` 查看您的鲁棒性评分！
+打开 `report.html` 查看结果。[多提供商示例](examples/suite.yaml) 还需要配置 Together 和本地服务、对应的模型名及环境变量。相对缓存路径以套件目录为基准。详见[配置文档](docs/CONFIG.md)。
+
+`--runs-output runs.json` 会保存提示词与模型输出，分享前请检查敏感内容。`--omit-embeddings` 可省略向量。退出码 0 表示至少一次成功且通过可选的 `--fail-under` 门槛，1 表示配置或用法错误，2 表示运行错误、全部失败或分数过低，130 表示用户中断。
 
 ---
 
@@ -88,10 +83,10 @@ providers:
 ladder:
   - name: "gpt-4o"
     provider: "openai"
-    tier: 1  #以此模型为基准
+    tier: 2  # 更大的模型
   - name: "gpt-3.5-turbo"
     provider: "openai"
-    tier: 2  # 更便宜的替代方案
+    tier: 1  # 更便宜的替代方案
 
 # 3. 采样策略 (Sampling Strategy)
 sampling:
@@ -101,14 +96,14 @@ sampling:
 # 4. Prompts & 约束 (Constraints)
 prompts:
   - id: "summarize_email"
-    text: "Summarize this email in 3 bullet points: {{email_body}}"
+    text: "Summarize this email in 3 bullet points: Meeting moved to Friday at 10. Bring the draft. Confirm by Thursday."
     constraints:
       - name: "format_check"
         description: "Must be a list"
         rules:
            type: "count"
            pattern: "^\\s*[-*]"
-           min: 3
+           exact: 3
 ```
 
 ---
@@ -129,13 +124,13 @@ PromptLint 关注结构和语义的鲁棒性，而不仅仅是“事实是否正
 
 ---
 
-## 🧪 测试
+## 🧪 离线测试
 
-我们相信工具的可靠性。运行测试套件（单元测试和集成测试）以验证逻辑：
+与 CI 一样，用 pytest 运行全部测试，包括 unittest 用例。HTTP 测试使用模拟响应和本机回环服务器。
 
 ```bash
-# 确保安装了测试依赖
-python -m unittest discover tests
+python -m pip install -e '.[dev]'
+python -m pytest -W error --cov=promptlint --cov-branch --cov-report=term
 ```
 
 ## 许可证 (License)
