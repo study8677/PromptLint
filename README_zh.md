@@ -107,7 +107,7 @@ prompts:
         description: "Must be a list"
         rules:
            type: "count"
-           pattern: "^\\s*[-*]"
+           pattern: "^\\s*[-*]\\s+"
            min: 3
 ```
 
