@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 
@@ -239,10 +240,28 @@ def _matches_format(text: str, expected_format: str) -> bool:
     if expected_format in {"numbered_list", "numbered", "steps"}:
         return _has_numbered_list(text)
     if expected_format == "code":
-        return "```" in text
+        return _has_code_block(text)
     if expected_format == "table":
         return "|" in text and "---" in text
     return True
+
+
+def _has_code_block(text: str) -> bool:
+    fence = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not fence:
+            opening = re.fullmatch(r"(`{3,})[^`]*", line)
+            if opening:
+                fence = opening.group(1)
+                has_content = False
+        elif line.startswith(fence) and not line.strip("`"):
+            if has_content:
+                return True
+            fence = ""
+        elif line:
+            has_content = True
+    return False
 
 
 def _is_json(text: str) -> bool:
