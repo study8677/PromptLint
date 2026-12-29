@@ -87,12 +87,13 @@ providers:
 
 # 2. Define the Model Ladder (Tiers)
 ladder:
-  - name: "gpt-4o"
-    provider: "openai"
-    tier: 1  # Reference model
-  - name: "gpt-3.5-turbo"
-    provider: "openai"
-    tier: 2  # Cheaper alternative
+  models:
+    - name: "gpt-4o"
+      provider: "openai"
+      tier: 1  # Reference model
+    - name: "gpt-3.5-turbo"
+      provider: "openai"
+      tier: 2  # Cheaper alternative
 
 # 3. Sampling Strategy
 sampling:
