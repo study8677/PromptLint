@@ -84,14 +84,15 @@ providers:
     kind: "openai_compatible"
     api_key_env: "OPENAI_API_KEY"
 
-# 2. 定义模型阶梯 (Tiers)
+# 2. 定义模型阶梯 (Tiers)    
 ladder:
-  - name: "gpt-4o"
-    provider: "openai"
-    tier: 1  #以此模型为基准
-  - name: "gpt-3.5-turbo"
-    provider: "openai"
-    tier: 2  # 更便宜的替代方案
+  models:
+    - name: "gpt-4o"
+      provider: "openai"
+      tier: 1  #以此模型为基准
+    - name: "gpt-3.5-turbo"
+      provider: "openai"
+      tier: 2   # 更便宜的替代方案
 
 # 3. 采样策略 (Sampling Strategy)
 sampling:
