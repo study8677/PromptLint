@@ -107,7 +107,7 @@ prompts:
 Supported `expected_format` values: `bullets`, `numbered_list`, `json`, `code`, `table`.
 
 Constraint rule types:
-- `count`: counts regex matches (supports `exact`, `min`, `max`)
+- `count`: counts non-empty lines with at least one regex match, not total regex occurrences (supports `exact`, `min`, `max`). For `pattern: ok`, `ok ok` counts as 1 while `ok\nok` counts as 2, and blank lines are excluded.
 - `all_lines_match`: every non-empty line matches regex
 - `regex`: regex must match at least once
 - `json`: must be valid JSON (`expect: object|array`)
