@@ -40,6 +40,24 @@ class ConstraintTests(unittest.TestCase):
         result = evaluate_constraint(text, constraint)
         self.assertEqual(result.score, 1.0)
 
+    def test_count_rule_counts_matching_lines(self) -> None:
+        one = Constraint(
+            name="ok_one",
+            description="",
+            kind="format",
+            weight=1.0,
+            rules={"type": "count", "pattern": "ok", "exact": 1},
+        )
+        two = Constraint(
+            name="ok_two",
+            description="",
+            kind="format",
+            weight=1.0,
+            rules={"type": "count", "pattern": "ok", "exact": 2},
+        )
+        self.assertEqual(evaluate_constraint("ok ok", one).score, 1.0)
+        self.assertEqual(evaluate_constraint("ok\n\nok\n", two).score, 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
