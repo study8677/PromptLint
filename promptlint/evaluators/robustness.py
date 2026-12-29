@@ -241,7 +241,7 @@ def _matches_format(text: str, expected_format: str) -> bool:
     if expected_format == "code":
         return "```" in text
     if expected_format == "table":
-        return "|" in text and "---" in text
+        return _has_markdown_table(text)
     return True
 
 
@@ -264,3 +264,62 @@ def _has_numbered_list(text: str) -> bool:
         if line.strip().startswith(tuple(str(i) + "." for i in range(1, 10))):
             return True
     return False
+
+
+def _has_markdown_table(text: str) -> bool:
+    lines = text.splitlines()
+    for idx in range(len(lines) - 1):
+        header_cells = _split_table_row(lines[idx])
+        if not header_cells or not any(header_cells):
+            continue
+        delimiter_cells = _split_table_row(lines[idx + 1])
+        if len(delimiter_cells) != len(header_cells):
+            continue
+        if all(_is_delimiter_cell(cell) for cell in delimiter_cells):
+            return True
+    return False
+
+
+def _split_table_row(line: str) -> List[str]:
+    stripped = line.strip()
+    if "|" not in stripped:
+        return []
+    cells: List[str] = []
+    current: List[str] = []
+    escaped = False
+    has_pipe = stripped.startswith("|")
+    ends_with_unescaped_pipe = False
+    start = 1 if has_pipe else 0
+    for idx in range(start, len(stripped)):
+        ch = stripped[idx]
+        if escaped:
+            current.append(ch)
+            escaped = False
+        elif ch == "\\":
+            current.append(ch)
+            escaped = True
+        elif ch == "|":
+            has_pipe = True
+            cells.append("".join(current).strip())
+            current = []
+            if idx == len(stripped) - 1:
+                ends_with_unescaped_pipe = True
+        else:
+            current.append(ch)
+    if not has_pipe:
+        return []
+    if not ends_with_unescaped_pipe:
+        trailing = "".join(current).strip()
+        if cells or trailing:
+            cells.append(trailing)
+    return cells
+
+
+def _is_delimiter_cell(cell: str) -> bool:
+    if not cell:
+        return False
+    if cell.startswith(":"):
+        cell = cell[1:]
+    if cell.endswith(":"):
+        cell = cell[:-1]
+    return bool(cell) and all(ch == "-" for ch in cell)
