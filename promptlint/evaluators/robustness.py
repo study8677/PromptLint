@@ -118,12 +118,13 @@ class RobustnessEvaluator(Evaluator):
     def _cross_model_consistency(
         self, runs: Sequence[RunResult]
     ) -> Tuple[float, Dict[str, object]]:
-        by_sampling: Dict[Tuple[float, float, int], List[RunResult]] = defaultdict(list)
+        by_sampling: Dict[Tuple[float, float, int, Optional[int]], List[RunResult]] = defaultdict(list)
         for run in runs:
             key = (
                 run.sampling.temperature,
                 run.sampling.top_p,
                 run.sampling.max_tokens,
+                run.sampling.seed,
             )
             by_sampling[key].append(run)
 
