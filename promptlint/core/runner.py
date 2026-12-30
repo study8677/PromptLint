@@ -79,7 +79,7 @@ class SuiteRunner:
         progress.close()
 
         if self.embedder:
-            runs_by_prompt = await self._attach_embeddings(runs_by_prompt)
+            runs_by_prompt = await self._attach_embeddings(runs_by_prompt, use_cache=suite.run.use_cache)
 
         prompt_results: List[PromptResult] = []
         for prompt in suite.prompts:
@@ -154,7 +154,7 @@ class SuiteRunner:
         return run
 
     async def _attach_embeddings(
-        self, runs_by_prompt: Dict[str, List[RunResult]]
+        self, runs_by_prompt: Dict[str, List[RunResult]], *, use_cache: bool
     ) -> Dict[str, List[RunResult]]:
         if not self.embedder:
             return runs_by_prompt
@@ -169,7 +169,7 @@ class SuiteRunner:
         missing_texts: List[str] = []
         for text_hash, text in text_index.items():
             cache_key = _embedding_cache_key(self.embedder.config.model, text_hash)
-            if self.cache:
+            if self.cache and use_cache:
                 cached = await self.cache.get_embedding(cache_key)
             else:
                 cached = None
@@ -186,7 +186,7 @@ class SuiteRunner:
                 for text, vector in zip(batch, vectors):
                     text_hash = _text_hash(text)
                     embeddings[text_hash] = vector
-                    if self.cache:
+                    if self.cache and use_cache:
                         cache_key = _embedding_cache_key(
                             self.embedder.config.model, text_hash
                         )
