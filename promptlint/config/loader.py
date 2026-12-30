@@ -37,9 +37,18 @@ def load_suite(path: str) -> SuiteSpec:
     suite_name = data.get("name", "unnamed-suite")
     providers_cfg = data.get("providers", [])
     providers: Dict[str, ProviderConfig] = {}
-    for provider in providers_cfg:
+    provider_positions: Dict[str, int] = {}
+    for position, provider in enumerate(providers_cfg, start=1):
+        name = provider.get("name", "")
+        if name:
+            if name in provider_positions:
+                raise ValueError(
+                    f"Duplicate provider name {name!r} at positions "
+                    f"{provider_positions[name]} and {position} in providers"
+                )
+            provider_positions[name] = position
         config = ProviderConfig(
-            name=provider.get("name", ""),
+            name=name,
             kind=provider.get("kind", "openai_compatible"),
             api_base=provider.get("api_base"),
             api_key_env=provider.get("api_key_env"),
