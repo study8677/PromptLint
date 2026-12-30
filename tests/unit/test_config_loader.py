@@ -1,10 +1,39 @@
 import tempfile
 import unittest
+from pathlib import Path
 
 from promptlint.config.loader import load_suite
 
 
 class ConfigLoaderTests(unittest.TestCase):
+    def test_use_cache_native_booleans_and_default(self) -> None:
+        for yaml_value, expected in (("true", True), ("false", False), (None, True)):
+            with self.subTest(yaml_value=yaml_value):
+                config = (
+                    "run: {}\n"
+                    if yaml_value is None
+                    else f"run:\n  use_cache: {yaml_value}\n"
+                )
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "suite.yaml"
+                    path.write_text(config, encoding="utf-8")
+                    self.assertIs(load_suite(str(path)).run.use_cache, expected)
+
+    def test_use_cache_requires_yaml_boolean(self) -> None:
+        for yaml_value in (
+            '"true"', '"false"', '"invalid"', '""', "null", "0", "1", "[]", "{}"
+        ):
+            with self.subTest(yaml_value=yaml_value):
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "suite.yaml"
+                    path.write_text(
+                        f"run:\n  use_cache: {yaml_value}\n", encoding="utf-8"
+                    )
+                    with self.assertRaisesRegex(
+                        ValueError, r"run\.use_cache must be a boolean"
+                    ):
+                        load_suite(str(path))
+
     def test_load_suite_with_run_and_provider(self) -> None:
         config = """
 name: "test-suite"

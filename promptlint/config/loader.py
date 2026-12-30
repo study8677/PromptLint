@@ -107,6 +107,9 @@ def load_suite(path: str) -> SuiteSpec:
         sampling = [SamplingConfig()]
 
     run_cfg = data.get("run", {}) or {}
+    use_cache = run_cfg.get("use_cache", True)
+    if not isinstance(use_cache, bool):
+        raise ValueError("run.use_cache must be a boolean (true or false)")
     embeddings_cfg = run_cfg.get("embeddings")
     embeddings = None
     if isinstance(embeddings_cfg, dict) and embeddings_cfg.get("provider") and embeddings_cfg.get("model"):
@@ -118,7 +121,7 @@ def load_suite(path: str) -> SuiteSpec:
     run = RunConfig(
         concurrency=int(run_cfg.get("concurrency", 8)),
         cache_path=run_cfg.get("cache_path", ".promptlint/cache.sqlite"),
-        use_cache=bool(run_cfg.get("use_cache", True)),
+        use_cache=use_cache,
         embeddings=embeddings,
     )
 
