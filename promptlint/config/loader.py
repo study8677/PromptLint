@@ -24,6 +24,19 @@ class SuiteSpec:
     providers: Dict[str, ProviderConfig]
     run: RunConfig
 
+    def __post_init__(self) -> None:
+        for prompt in self.prompts:
+            for constraint in prompt.constraints:
+                rules = constraint.rules or {}
+                if rules.get("type") != "json" or "expect" not in rules:
+                    continue
+                if rules["expect"] not in ("object", "array"):
+                    raise ValueError(
+                        f"Prompt {prompt.id!r}, constraint {constraint.name!r}: "
+                        f"JSON expect must be 'object' or 'array' when provided, "
+                        f"got {rules['expect']!r}"
+                    )
+
 
 def load_suite(path: str) -> SuiteSpec:
     try:
