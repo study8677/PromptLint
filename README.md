@@ -128,6 +128,8 @@ Aggregation uses a weighted geometric mean plus a stability penalty to avoid hid
 | **Task Alignment** | Does the output format match the `expected_format` metadata? |
 | **Success Rate** | How many runs succeeded without provider errors? |
 
+Embeddings within a comparison group must have the same dimension. If dimensions differ, evaluation stops and reports both lengths. Check that all batches use the same embedding model and that cached vectors match the current configuration. Orthogonal vectors of the same dimension still score zero for cosine similarity.
+
 ---
 
 ## 🧪 Tests
