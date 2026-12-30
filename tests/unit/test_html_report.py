@@ -5,6 +5,17 @@ from promptlint.reporting.html_report import HtmlReport
 
 
 class HtmlReportTests(unittest.TestCase):
+    def test_mixed_prompt_ids_in_summary_and_details(self) -> None:
+        ids = [0, 12, "12", "a<&>"]
+        scores = [AggregateScore(prompt_id=i, overall=0.9, components={}) for i in ids]
+        html = HtmlReport().render(scores)
+
+        for tag in ("td", "h2"):
+            self.assertIn(f"<{tag}>0</{tag}>", html)
+            self.assertEqual(html.count(f"<{tag}>12</{tag}>"), 2)
+            self.assertIn(f"<{tag}>a&lt;&amp;&gt;</{tag}>", html)
+        self.assertEqual([score.prompt_id for score in scores], ids)
+
     def test_html_report_contains_prompt(self) -> None:
         report = HtmlReport()
         scores = [
