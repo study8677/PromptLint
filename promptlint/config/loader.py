@@ -82,6 +82,8 @@ def load_suite(path: str) -> SuiteSpec:
             )
             for constraint in constraints_cfg
         ]
+        for constraint in constraints:
+            _validate_bounds(prompt.get("id", ""), constraint)
         prompts.append(
             Prompt(
                 id=prompt.get("id", ""),
@@ -130,6 +132,26 @@ def load_suite(path: str) -> SuiteSpec:
         providers=providers,
         run=run,
     )
+
+
+def _validate_bounds(prompt_id: str, constraint: Constraint) -> None:
+    rules = constraint.rules
+    kind = rules.get("type")
+    if kind not in ("count", "length"):
+        return
+
+    fields = ("min", "max", "exact") if kind == "count" else ("min", "max")
+    for field in fields:
+        value = rules.get(field)
+        if value is None:
+            continue
+        if isinstance(value, str) and value.strip().isdecimal():
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(
+                f"Prompt {prompt_id!r}, constraint {constraint.name!r}: "
+                f"{field} must be a non-negative integer, got {value!r}"
+            )
 
 
 def _parse_optional_float(value: Any) -> Optional[float]:
