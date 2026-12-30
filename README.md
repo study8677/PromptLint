@@ -112,6 +112,8 @@ prompts:
            min: 3
 ```
 
+Each prompt needs a unique `id`. Missing, null, empty and whitespace-only IDs are rejected. String IDs are case-sensitive. Grouping and JSON reports distinguish numeric `0` from the string `"0"`. Use strings for HTML reports. PromptLint checks IDs before calling any provider so each prompt has its own results, scores, and costs.
+
 ---
 
 ## 📊 Metrics
