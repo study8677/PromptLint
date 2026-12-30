@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from promptlint.core.types import AggregateScore
-from promptlint.reporting.base import ReportRenderer
+from promptlint.reporting.base import ReportRenderer, format_cost
 
 
 class MarkdownReport(ReportRenderer):
@@ -20,6 +20,6 @@ class MarkdownReport(ReportRenderer):
                 lines.append(f"- {key}: {value:.3f}")
             cost = score.details.get("cost_usd") if score.details else None
             if cost is not None:
-                lines.append(f"- cost_usd: {cost:.4f}")
+                lines.append(f"- cost_usd: {format_cost(cost)}")
             lines.append("")
         return "\n".join(lines)
