@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from typing import Any, Dict, List, Optional
 
@@ -25,11 +26,27 @@ class OpenAICompatibleEmbedder:
         self.config = config
         self._client = httpx.AsyncClient()
 
-    async def embed(self, texts: List[str]) -> List[List[float]]:
+    def _embedding_url(self) -> str:
         api_base = _resolve_api_base(self.provider)
-        api_key = _resolve_api_key(self.provider)
         endpoint = self.provider.metadata.get("embedding_endpoint", "embeddings")
-        url = f"{api_base.rstrip('/')}/{endpoint.lstrip('/')}"
+        return f"{api_base.rstrip('/')}/{endpoint.lstrip('/')}"
+
+    def cache_identity(self) -> Dict[str, str]:
+        # Only the final digest is persisted. Keep routing parameters distinct
+        # without including auth headers, URL userinfo or fragments.
+        url = httpx.URL(self._embedding_url()).copy_with(
+            username=None, password=None, fragment=None
+        )
+        return {
+            "provider": self.config.provider,
+            "kind": self.provider.kind,
+            "model": self.config.model,
+            "url_digest": hashlib.sha256(str(url).encode("utf-8")).hexdigest(),
+        }
+
+    async def embed(self, texts: List[str]) -> List[List[float]]:
+        url = self._embedding_url()
+        api_key = _resolve_api_key(self.provider)
 
         headers: Dict[str, str] = {"Content-Type": "application/json"}
         if api_key:

@@ -165,12 +165,16 @@ class SuiteRunner:
                 if run.output.text:
                     text_index[_text_hash(run.output.text)] = run.output.text
 
+        cache_keys = {}
+        if self.cache and text_index:
+            backend = _hash_payload(self.embedder.cache_identity())
+            cache_keys = {h: _embedding_cache_key(backend, h) for h in text_index}
+
         embeddings: Dict[str, List[float]] = {}
         missing_texts: List[str] = []
         for text_hash, text in text_index.items():
-            cache_key = _embedding_cache_key(self.embedder.config.model, text_hash)
             if self.cache:
-                cached = await self.cache.get_embedding(cache_key)
+                cached = await self.cache.get_embedding(cache_keys[text_hash])
             else:
                 cached = None
             if cached and "vector" in cached:
@@ -187,11 +191,9 @@ class SuiteRunner:
                     text_hash = _text_hash(text)
                     embeddings[text_hash] = vector
                     if self.cache:
-                        cache_key = _embedding_cache_key(
-                            self.embedder.config.model, text_hash
-                        )
                         await self.cache.set_embedding(
-                            cache_key, {"model": self.embedder.config.model, "vector": vector}
+                            cache_keys[text_hash],
+                            {"model": self.embedder.config.model, "vector": vector},
                         )
 
         updated: Dict[str, List[RunResult]] = {}
@@ -235,8 +237,8 @@ def _run_cache_key(prompt: Prompt, model, sampling, provider_config) -> str:
     return _hash_payload(payload)
 
 
-def _embedding_cache_key(model: str, text_hash: str) -> str:
-    return _hash_payload({"model": model, "text_hash": text_hash})
+def _embedding_cache_key(backend: str, text_hash: str) -> str:
+    return _hash_payload({"version": 2, "backend": backend, "text_hash": text_hash})
 
 
 def _hash_payload(payload: Dict[str, object]) -> str:
