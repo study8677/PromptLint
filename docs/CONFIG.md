@@ -110,6 +110,6 @@ Constraint rule types:
 - `count`: counts regex matches (supports `exact`, `min`, `max`)
 - `all_lines_match`: every non-empty line matches regex
 - `regex`: regex must match at least once
-- `json`: must be valid JSON (`expect: object|array`)
+- `json`: accepts any valid JSON by default. Set `expect: object` or `expect: array` to require that shape. Other explicit values fail suite validation.
 - `length`: length check (`unit: chars|words|lines`)
 - `contains` / `not_contains`: substring checks
