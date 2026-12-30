@@ -53,11 +53,18 @@ class SuiteRunner:
 
     async def run(self, suite: SuiteSpec) -> SuiteResult:
         tasks = []
+        # Resolve the entire ladder before creating any run coroutines.
+        models = []
+        for model in suite.ladder.ordered():
+            provider = self.providers.get(model.provider)
+            if provider is None:
+                raise RuntimeError(
+                    f"Provider not configured: {model.provider} (model: {model.name})"
+                )
+            models.append((model, provider))
+
         for prompt in suite.prompts:
-            for model in suite.ladder.ordered():
-                provider = self.providers.get(model.provider)
-                if not provider:
-                    raise RuntimeError(f"Provider not configured: {model.provider}")
+            for model, provider in models:
                 for sampling in suite.sampling:
                     tasks.append(
                         self._run_single(
