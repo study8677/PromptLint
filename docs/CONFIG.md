@@ -74,7 +74,9 @@ Fields:
 - `concurrency`: number of concurrent API calls
 - `cache_path`: SQLite cache file path
 - `use_cache`: enable/disable caching
-- `embeddings`: optional embedding model config for semantic similarity
+- `embeddings`: optional embedding model config for semantic similarity. Omit it, use null,
+  or use an empty mapping to disable semantic scoring. A non-empty mapping requires both
+  `provider` and `model`; an incomplete configuration raises an error before generation.
 
 Embedding requests use the provider listed in `run.embeddings.provider`. The provider must be
 configured under `providers`. You can override the embeddings endpoint via provider metadata:

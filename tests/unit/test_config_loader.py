@@ -59,5 +59,33 @@ prompts:
         self.assertEqual(suite.prompts[0].constraints[0].rules["type"], "json")
 
 
+    def test_optional_embedding_configuration(self) -> None:
+        for config in ("{}", "run: {}", "run: {embeddings: null}", "run: {embeddings: {}}"):
+            with self.subTest(config=config), tempfile.NamedTemporaryFile("w") as handle:
+                handle.write(config)
+                handle.flush()
+                self.assertIsNone(load_suite(handle.name).run.embeddings)
+
+    def test_incomplete_embedding_configuration_is_rejected(self) -> None:
+        for config, missing in (
+            ("{provider: local}", "model"),
+            ("{model: embed}", "provider"),
+            ("{provider: local, model: '  '}", "model"),
+            ("{batch_size: 8}", "provider"),
+        ):
+            with self.subTest(config=config), tempfile.NamedTemporaryFile("w") as handle:
+                handle.write(f"run: {{embeddings: {config}}}")
+                handle.flush()
+                with self.assertRaisesRegex(ValueError, rf"run\.embeddings\.{missing} is required"):
+                    load_suite(handle.name)
+
+    def test_non_mapping_embedding_configuration_is_rejected(self) -> None:
+        with tempfile.NamedTemporaryFile("w") as handle:
+            handle.write("run: {embeddings: true}")
+            handle.flush()
+            with self.assertRaisesRegex(ValueError, "run.embeddings must be a mapping"):
+                load_suite(handle.name)
+
+
 if __name__ == "__main__":
     unittest.main()

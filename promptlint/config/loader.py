@@ -109,7 +109,12 @@ def load_suite(path: str) -> SuiteSpec:
     run_cfg = data.get("run", {}) or {}
     embeddings_cfg = run_cfg.get("embeddings")
     embeddings = None
-    if isinstance(embeddings_cfg, dict) and embeddings_cfg.get("provider") and embeddings_cfg.get("model"):
+    if embeddings_cfg is not None and not isinstance(embeddings_cfg, dict):
+        raise ValueError("run.embeddings must be a mapping")
+    if embeddings_cfg:
+        for field in ("provider", "model"):
+            if not isinstance(embeddings_cfg.get(field), str) or not embeddings_cfg[field].strip():
+                raise ValueError(f"run.embeddings.{field} is required")
         embeddings = EmbeddingConfig(
             provider=embeddings_cfg.get("provider", ""),
             model=embeddings_cfg.get("model", ""),
