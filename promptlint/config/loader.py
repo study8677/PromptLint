@@ -82,8 +82,6 @@ def load_suite(path: str) -> SuiteSpec:
             )
             for constraint in constraints_cfg
         ]
-        for constraint in constraints:
-            _validate_bounds(prompt.get("id", ""), constraint)
         prompts.append(
             Prompt(
                 id=prompt.get("id", ""),
@@ -92,6 +90,8 @@ def load_suite(path: str) -> SuiteSpec:
                 metadata=prompt.get("metadata", {}) or {},
             )
         )
+
+    validate_bounds(prompts)
 
     sampling_cfgs = data.get("sampling", [])
     sampling: List[SamplingConfig] = []
@@ -132,6 +132,12 @@ def load_suite(path: str) -> SuiteSpec:
         providers=providers,
         run=run,
     )
+
+
+def validate_bounds(prompts: Sequence[Prompt]) -> None:
+    for prompt in prompts:
+        for constraint in prompt.constraints:
+            _validate_bounds(prompt.id, constraint)
 
 
 def _validate_bounds(prompt_id: str, constraint: Constraint) -> None:

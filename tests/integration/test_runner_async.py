@@ -1,10 +1,11 @@
 import tempfile
 import unittest
+from unittest.mock import AsyncMock
 
 from promptlint.aggregators.robustness import RobustnessAggregator
 from promptlint.cache.sqlite_cache import CacheStore
 from promptlint.core.runner import SuiteRunner
-from promptlint.core.types import ModelOutput, ModelSpec, Prompt, RunConfig, SamplingConfig
+from promptlint.core.types import Constraint, ModelOutput, ModelSpec, Prompt, RunConfig, SamplingConfig
 from promptlint.config.loader import SuiteSpec
 from promptlint.evaluators.robustness import RobustnessEvaluator
 from promptlint.ladder.ladder import ModelLadder
@@ -29,6 +30,37 @@ class FailingProvider(ModelProvider):
 
 
 class RunnerAsyncTests(unittest.IsolatedAsyncioTestCase):
+    async def test_invalid_bounds_stop_the_entire_suite_before_generation(self):
+        model = ModelSpec(provider="dummy", name="dummy-1", tier=1)
+        provider = DummyProvider()
+        provider.generate_async = AsyncMock(return_value=ModelOutput(text="one\ntwo"))
+        runner = SuiteRunner(
+            providers={"dummy": provider},
+            evaluator=RobustnessEvaluator(),
+            aggregator=RobustnessAggregator(),
+            show_progress=False,
+        )
+        for kind in ("count", "length"):
+            with self.subTest(kind=kind):
+                constraint = Constraint(
+                    name="size", description="", kind="format", weight=1.0,
+                    rules={"type": kind, "min": 2.5},
+                )
+                suite = SuiteSpec(
+                    name="direct",
+                    prompts=[
+                        Prompt(id="first", text="valid"),
+                        Prompt(id="last", text="invalid", constraints=[constraint]),
+                    ],
+                    ladder=ModelLadder(name="default", models=[model]),
+                    sampling=[SamplingConfig()],
+                    providers={},
+                    run=RunConfig(use_cache=False),
+                )
+                with self.assertRaisesRegex(ValueError, "last.*size.*min"):
+                    await runner.run(suite)
+                provider.generate_async.assert_not_called()
+
     async def test_runner_uses_cache(self) -> None:
         prompt = Prompt(id="p1", text="hello")
         model = ModelSpec(provider="dummy", name="dummy-1", tier=1)
