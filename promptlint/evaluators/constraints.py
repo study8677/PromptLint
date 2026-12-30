@@ -108,8 +108,15 @@ def _rule_json(text: str, rules: Dict[str, Any]) -> ConstraintResult:
     return ConstraintResult(1.0, {"status": "ok"})
 
 
-def _rule_length(text: str, rules: Dict[str, Any]) -> ConstraintResult:
+def length_unit(rules: Dict[str, Any]) -> str:
     unit = rules.get("unit", "chars")
+    if unit not in ("chars", "words", "lines"):
+        raise ValueError(f"invalid length unit {unit!r}, expected chars, words or lines")
+    return unit
+
+
+def _rule_length(text: str, rules: Dict[str, Any]) -> ConstraintResult:
+    unit = length_unit(rules)
     if unit == "words":
         value = len(re.findall(r"\b\w+\b", text))
     elif unit == "lines":

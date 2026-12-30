@@ -15,6 +15,7 @@ from promptlint.config.loader import SuiteSpec
 from promptlint.core.types import AggregateScore, ModelOutput, Measure, Prompt, RunResult
 from promptlint.embeddings.openai_compatible import OpenAICompatibleEmbedder
 from promptlint.evaluators.base import Evaluator
+from promptlint.evaluators.constraints import length_unit
 from promptlint.providers.base import ModelProvider
 
 
@@ -52,6 +53,18 @@ class SuiteRunner:
         self.show_progress = show_progress
 
     async def run(self, suite: SuiteSpec) -> SuiteResult:
+        # Check the entire suite before creating any generation coroutines.
+        for prompt in suite.prompts:
+            for constraint in prompt.constraints:
+                rules = constraint.rules or {}
+                if rules.get("type") == "length":
+                    try:
+                        length_unit(rules)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"Prompt {prompt.id!r}, constraint {constraint.name!r}: {exc}"
+                        ) from exc
+
         tasks = []
         for prompt in suite.prompts:
             for model in suite.ladder.ordered():
