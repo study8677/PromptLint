@@ -111,6 +111,11 @@ async def _run_async(args: argparse.Namespace) -> int:
             )
 
         print(f"Completed suite: {suite.name} ({len(suite.prompts)} prompts)")
+        total_runs = sum(len(prompt.runs) for prompt in result.prompt_results)
+        failed_runs = sum(
+            not run.success for prompt in result.prompt_results for run in prompt.runs
+        )
+        print(f"Runs: {total_runs} ({failed_runs} failed)")
         print(f"Report written to: {report_path}")
         if args.runs_output:
             print(f"Run details written to: {args.runs_output}")
