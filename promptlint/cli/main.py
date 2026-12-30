@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -47,8 +48,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _same_path(first: str, second: str) -> bool:
+    return os.path.normcase(str(Path(first).resolve())) == os.path.normcase(
+        str(Path(second).resolve())
+    )
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.runs_output and _same_path(args.report, args.runs_output):
+        print(
+            "--report and --runs-output must point to different files; "
+            "the run details would overwrite the report.",
+            file=sys.stderr,
+        )
+        return 1
     suite_path = Path(args.suite)
     if not suite_path.exists():
         print(f"Suite file not found: {suite_path}", file=sys.stderr)
