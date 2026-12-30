@@ -112,6 +112,11 @@ prompts:
            min: 3
 ```
 
+For `count` and `length`, use non-negative integers for `min` and `max`.
+The same rule applies to `exact` for `count`. Both endpoints are inclusive.
+Quoted decimal digits such as `"2"` also work. Omit a bound to leave it unset.
+Floats and booleans cause a configuration error before generation.
+
 ---
 
 ## 📊 Metrics
