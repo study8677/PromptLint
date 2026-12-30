@@ -76,6 +76,9 @@ Fields:
 - `use_cache`: enable/disable caching
 - `embeddings`: optional embedding model config for semantic similarity
 
+`run.embeddings.batch_size` sets the maximum number of texts per request and defaults to 16.
+It must be a positive integer. Invalid sizes stop the suite before any model calls.
+
 Embedding requests use the provider listed in `run.embeddings.provider`. The provider must be
 configured under `providers`. You can override the embeddings endpoint via provider metadata:
 ```yaml

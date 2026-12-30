@@ -58,6 +58,11 @@ class EmbeddingConfig:
     model: str
     batch_size: int = 16
 
+    def __post_init__(self) -> None:
+        size = self.batch_size
+        if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+            raise ValueError("run.embeddings.batch_size must be a positive integer")
+
 
 @dataclass(frozen=True)
 class RunConfig:
