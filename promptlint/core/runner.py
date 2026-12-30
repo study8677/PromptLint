@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass, replace
 from typing import Dict, Iterable, List, Optional, Sequence
@@ -52,6 +53,7 @@ class SuiteRunner:
         self.show_progress = show_progress
 
     async def run(self, suite: SuiteSpec) -> SuiteResult:
+        _validate_patterns(suite)
         tasks = []
         for prompt in suite.prompts:
             for model in suite.ladder.ordered():
@@ -208,6 +210,23 @@ class SuiteRunner:
                 new_runs.append(replace(run, metadata=metadata))
             updated[prompt_id] = new_runs
         return updated
+
+
+def _validate_patterns(suite: SuiteSpec) -> None:
+    for prompt in suite.prompts:
+        for constraint in prompt.constraints:
+            rules = constraint.rules or {}
+            kind = rules.get("type")
+            if kind not in ("regex", "count", "all_lines_match") or "pattern" not in rules:
+                continue
+            try:
+                if not isinstance(rules["pattern"], str):
+                    raise TypeError("expected a string")
+                re.compile(rules["pattern"], re.DOTALL if kind == "regex" else 0)
+            except (re.error, TypeError, OverflowError) as exc:
+                raise ValueError(
+                    f"Prompt {prompt.id!r}, constraint {constraint.name!r}: invalid pattern ({exc})"
+                ) from exc
 
 
 def _run_cache_key(prompt: Prompt, model, sampling, provider_config) -> str:
