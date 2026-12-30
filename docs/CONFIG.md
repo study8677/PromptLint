@@ -73,7 +73,7 @@ run:
 Fields:
 - `concurrency`: number of concurrent API calls
 - `cache_path`: SQLite cache file path
-- `use_cache`: enable/disable caching
+- `use_cache`: enable/disable caching (unquoted YAML boolean `true` or `false`; defaults to `true`)
 - `embeddings`: optional embedding model config for semantic similarity
 
 Embedding requests use the provider listed in `run.embeddings.provider`. The provider must be
