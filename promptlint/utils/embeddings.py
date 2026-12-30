@@ -5,7 +5,13 @@ from typing import Iterable, List
 
 
 def cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
-    if not vec_a or not vec_b or len(vec_a) != len(vec_b):
+    """Compare two embeddings, raising ValueError for incompatible dimensions."""
+    if len(vec_a) != len(vec_b):
+        raise ValueError(
+            f"Cannot compare embeddings with different dimensions ({len(vec_a)} and {len(vec_b)}). "
+            "Check the embedding model and cached vectors."
+        )
+    if not vec_a or not vec_b:
         return 0.0
     dot = sum(a * b for a, b in zip(vec_a, vec_b))
     norm_a = math.sqrt(sum(a * a for a in vec_a))
