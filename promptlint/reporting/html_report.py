@@ -15,7 +15,7 @@ class HtmlReport(ReportRenderer):
             cost = score.details.get("cost_usd") if score.details else None
             rows.append(
                 "<tr>"
-                f"<td>{_escape(score.prompt_id)}</td>"
+                f"<td>{_escape(str(score.prompt_id))}</td>"
                 f"<td>{score.overall:.3f}</td>"
                 f"<td>{'' if cost is None else f'{cost:.4f}'}</td>"
                 "</tr>"
@@ -49,7 +49,7 @@ def _render_prompt(score: AggregateScore) -> str:
 
     return (
         "<section class='prompt'>"
-        f"<h2>{_escape(score.prompt_id)}</h2>"
+        f"<h2>{_escape(str(score.prompt_id))}</h2>"
         f"<div class='overall'>Overall: {score.overall:.3f}</div>"
         "<div class='components'>"
         + "".join(components)
