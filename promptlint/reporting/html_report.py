@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from promptlint.core.types import AggregateScore
-from promptlint.reporting.base import ReportRenderer
+from promptlint.reporting.base import ReportRenderer, format_cost
 
 
 class HtmlReport(ReportRenderer):
@@ -17,7 +17,7 @@ class HtmlReport(ReportRenderer):
                 "<tr>"
                 f"<td>{_escape(score.prompt_id)}</td>"
                 f"<td>{score.overall:.3f}</td>"
-                f"<td>{'' if cost is None else f'{cost:.4f}'}</td>"
+                f"<td>{'' if cost is None else _escape(format_cost(cost))}</td>"
                 "</tr>"
             )
 
