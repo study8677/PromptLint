@@ -111,5 +111,5 @@ Constraint rule types:
 - `all_lines_match`: every non-empty line matches regex
 - `regex`: regex must match at least once
 - `json`: must be valid JSON (`expect: object|array`)
-- `length`: length check (`unit: chars|words|lines`)
+- `length`: length check (`unit: chars|words|lines`). Omitting `unit` defaults to `chars`. An unsupported unit stops the suite before any provider calls.
 - `contains` / `not_contains`: substring checks
