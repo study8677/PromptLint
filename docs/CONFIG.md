@@ -85,6 +85,10 @@ providers:
       embedding_endpoint: "embeddings"
 ```
 
+When a provider returns result indices, each input must have exactly one index from zero
+to the number of inputs minus one. Providers that omit all indices must return one vector per
+input in request order. Mixed or incomplete batches fail before the batch is cached.
+
 ## Prompts and constraints
 ```yaml
 prompts:

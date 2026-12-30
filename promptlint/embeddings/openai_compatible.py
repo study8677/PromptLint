@@ -69,7 +69,7 @@ class OpenAICompatibleEmbedder:
                     )
 
                 data = response.json()
-                return _extract_embeddings(data)
+                return _extract_embeddings(data, len(texts))
 
         raise EmbeddingError("Embedding request failed")
 
@@ -96,6 +96,21 @@ def _resolve_api_key(config: ProviderConfig) -> Optional[str]:
     return api_key
 
 
-def _extract_embeddings(payload: Dict[str, Any]) -> List[List[float]]:
-    data = payload.get("data") or []
-    return [item.get("embedding", []) for item in data]
+def _extract_embeddings(payload: Dict[str, Any], count: int) -> List[List[float]]:
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list) or len(data) != count:
+        raise EmbeddingError(f"Expected exactly {count} embedding results")
+    if not all(isinstance(item, dict) for item in data):
+        raise EmbeddingError("Expected embedding result objects")
+
+    indexed = any("index" in item for item in data)
+    vectors: Dict[int, List[float]] = {}
+    for position, item in enumerate(data):
+        index = item.get("index") if indexed else position
+        if type(index) is not int or not 0 <= index < count or index in vectors:
+            raise EmbeddingError("Expected one unique integer index per input")
+        vector = item.get("embedding")
+        if not isinstance(vector, list) or not vector:
+            raise EmbeddingError(f"Missing embedding vector for input {index}")
+        vectors[index] = vector
+    return [vectors[i] for i in range(count)]
