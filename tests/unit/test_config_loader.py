@@ -1,10 +1,35 @@
 import tempfile
 import unittest
+from pathlib import Path
 
 from promptlint.config.loader import load_suite
 
 
 class ConfigLoaderTests(unittest.TestCase):
+    def test_invalid_prompt_ids(self) -> None:
+        cases = [
+            ("- id: alpha\n- id: beta\n- id: alpha", "Duplicate prompt ID 'alpha'.*1 and 3"),
+            ("- id: [a, b]", "Prompt 1.*hashable"),
+            ("- text: missing", "Prompt 1.*non-blank"),
+            ("- id: null", "Prompt 1.*non-blank"),
+            ("- id: ''", "Prompt 1.*non-blank"),
+            ("- id: '  '", "Prompt 1.*non-blank"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "suite.yaml"
+            for prompts, error in cases:
+                with self.subTest(prompts=prompts):
+                    path.write_text("prompts:\n" + prompts, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, error):
+                        load_suite(str(path))
+
+    def test_numeric_and_string_ids_keep_their_original_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "suite.yaml"
+            path.write_text("prompts:\n- id: 0\n- id: '0'\n", encoding="utf-8")
+            suite = load_suite(str(path))
+            self.assertEqual([prompt.id for prompt in suite.prompts], [0, "0"])
+
     def test_load_suite_with_run_and_provider(self) -> None:
         config = """
 name: "test-suite"

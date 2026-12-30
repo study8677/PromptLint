@@ -11,7 +11,7 @@ from tqdm import tqdm
 
 from promptlint.aggregators.base import Aggregator
 from promptlint.cache.sqlite_cache import CacheStore
-from promptlint.config.loader import SuiteSpec
+from promptlint.config.loader import SuiteSpec, validate_prompt_ids
 from promptlint.core.types import AggregateScore, ModelOutput, Measure, Prompt, RunResult
 from promptlint.embeddings.openai_compatible import OpenAICompatibleEmbedder
 from promptlint.evaluators.base import Evaluator
@@ -52,6 +52,7 @@ class SuiteRunner:
         self.show_progress = show_progress
 
     async def run(self, suite: SuiteSpec) -> SuiteResult:
+        validate_prompt_ids(suite.prompts)
         tasks = []
         for prompt in suite.prompts:
             for model in suite.ladder.ordered():

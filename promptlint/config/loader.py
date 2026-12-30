@@ -25,6 +25,24 @@ class SuiteSpec:
     run: RunConfig
 
 
+def validate_prompt_ids(prompts: Sequence[Prompt]) -> None:
+    """Prompt IDs are the keys used to group runs for scoring and cost totals."""
+    positions: Dict[str, int] = {}
+    for position, prompt in enumerate(prompts, start=1):
+        if prompt.id is None or (isinstance(prompt.id, str) and not prompt.id.strip()):
+            raise ValueError(f"Prompt {position} requires a non-blank ID")
+        try:
+            hash(prompt.id)
+        except TypeError as exc:
+            raise ValueError(f"Prompt {position} requires a hashable ID") from exc
+        if prompt.id in positions:
+            raise ValueError(
+                f"Duplicate prompt ID {prompt.id!r} at positions "
+                f"{positions[prompt.id]} and {position}"
+            )
+        positions[prompt.id] = position
+
+
 def load_suite(path: str) -> SuiteSpec:
     try:
         import yaml
@@ -90,6 +108,8 @@ def load_suite(path: str) -> SuiteSpec:
                 metadata=prompt.get("metadata", {}) or {},
             )
         )
+
+    validate_prompt_ids(prompts)
 
     sampling_cfgs = data.get("sampling", [])
     sampling: List[SamplingConfig] = []
