@@ -110,10 +110,17 @@ def load_suite(path: str) -> SuiteSpec:
     embeddings_cfg = run_cfg.get("embeddings")
     embeddings = None
     if isinstance(embeddings_cfg, dict) and embeddings_cfg.get("provider") and embeddings_cfg.get("model"):
+        batch_size = embeddings_cfg.get("batch_size", 16)
+        # Preserve quoted integers without coercing booleans or truncating floats.
+        if isinstance(batch_size, str):
+            try:
+                batch_size = int(batch_size)
+            except ValueError as exc:
+                raise ValueError("run.embeddings.batch_size must be a positive integer") from exc
         embeddings = EmbeddingConfig(
             provider=embeddings_cfg.get("provider", ""),
             model=embeddings_cfg.get("model", ""),
-            batch_size=int(embeddings_cfg.get("batch_size", 16)),
+            batch_size=batch_size,
         )
     run = RunConfig(
         concurrency=int(run_cfg.get("concurrency", 8)),
