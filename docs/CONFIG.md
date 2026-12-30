@@ -104,7 +104,14 @@ prompts:
           exact: 4
 ```
 
-Supported `expected_format` values: `bullets`, `numbered_list`, `json`, `code`, `table`.
+`metadata.expected_format` is case-insensitive. Supported values are `bullets`
+(`bullet`, `list`), `numbered_list` (`numbered`, `steps`), `json`, `json_object`,
+`code` and `table`.
+
+An unknown name such as `jsno` stops suite loading before any provider calls.
+The error identifies the prompt and lists the supported names. Omit the field
+or leave it empty to use constraint adherence for task alignment. Without
+constraints, that fallback has zero weight.
 
 Constraint rule types:
 - `count`: counts regex matches (supports `exact`, `min`, `max`)

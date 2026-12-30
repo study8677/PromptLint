@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Sequence, Tuple
 
 from promptlint.core.types import Measure, Prompt, RunResult
 from promptlint.evaluators.base import Evaluator
@@ -182,7 +182,7 @@ class RobustnessEvaluator(Evaluator):
     def _task_alignment(
         self, prompt: Prompt, runs: Sequence[RunResult], fallback: float
     ) -> Tuple[float, Dict[str, object]]:
-        expected_format = (prompt.metadata.get("expected_format") or "").lower()
+        expected_format = validated_expected_format(prompt)
         if not expected_format:
             has_signal = bool(prompt.constraints)
             return (
@@ -231,18 +231,22 @@ def _group_similarity(runs: Sequence[RunResult]) -> Tuple[float, Dict[str, float
     return clamp(text_sim), {"text": text_sim}
 
 
+def validated_expected_format(prompt: Prompt) -> str:
+    value = prompt.metadata.get("expected_format")
+    if value is None or value == "":
+        return ""
+    name = value.lower() if isinstance(value, str) else None
+    if name is None or name not in _FORMAT_CHECKS:
+        raise ValueError(
+            f"Prompt {prompt.id!r}: unsupported expected_format {value!r}. "
+            f"Expected one of: {', '.join(_FORMAT_CHECKS)}"
+        )
+    return name
+
+
 def _matches_format(text: str, expected_format: str) -> bool:
-    if expected_format in {"json", "json_object"}:
-        return _is_json(text)
-    if expected_format in {"bullets", "bullet", "list"}:
-        return _has_bullets(text)
-    if expected_format in {"numbered_list", "numbered", "steps"}:
-        return _has_numbered_list(text)
-    if expected_format == "code":
-        return "```" in text
-    if expected_format == "table":
-        return "|" in text and "---" in text
-    return True
+    check = _FORMAT_CHECKS.get(expected_format)
+    return check is not None and check(text)
 
 
 def _is_json(text: str) -> bool:
@@ -264,3 +268,17 @@ def _has_numbered_list(text: str) -> bool:
         if line.strip().startswith(tuple(str(i) + "." for i in range(1, 10))):
             return True
     return False
+
+
+_FORMAT_CHECKS: Dict[str, Callable[[str], bool]] = {
+    "json": _is_json,
+    "json_object": _is_json,
+    "bullets": _has_bullets,
+    "bullet": _has_bullets,
+    "list": _has_bullets,
+    "numbered_list": _has_numbered_list,
+    "numbered": _has_numbered_list,
+    "steps": _has_numbered_list,
+    "code": lambda text: "```" in text,
+    "table": lambda text: "|" in text and "---" in text,
+}

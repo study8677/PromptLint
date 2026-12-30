@@ -26,6 +26,8 @@ class SuiteSpec:
 
 
 def load_suite(path: str) -> SuiteSpec:
+    from promptlint.evaluators.robustness import validated_expected_format
+
     try:
         import yaml
     except ImportError as exc:
@@ -82,14 +84,14 @@ def load_suite(path: str) -> SuiteSpec:
             )
             for constraint in constraints_cfg
         ]
-        prompts.append(
-            Prompt(
-                id=prompt.get("id", ""),
-                text=prompt.get("text", ""),
-                constraints=constraints,
-                metadata=prompt.get("metadata", {}) or {},
-            )
+        prompt_spec = Prompt(
+            id=prompt.get("id", ""),
+            text=prompt.get("text", ""),
+            constraints=constraints,
+            metadata=prompt.get("metadata", {}) or {},
         )
+        validated_expected_format(prompt_spec)
+        prompts.append(prompt_spec)
 
     sampling_cfgs = data.get("sampling", [])
     sampling: List[SamplingConfig] = []
