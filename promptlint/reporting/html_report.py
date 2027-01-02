@@ -116,6 +116,9 @@ def _wrap_html(table_rows: str, sections: str) -> str:
       background: #f0f2f6;
       font-weight: 600;
     }}
+    td:first-child, section.prompt {{
+      overflow-wrap: anywhere;
+    }}
     section.prompt {{
       margin-top: 24px;
       background: var(--card);
