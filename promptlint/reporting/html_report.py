@@ -11,24 +11,34 @@ class HtmlReport(ReportRenderer):
 
     def render(self, scores: Sequence[AggregateScore]) -> str:
         rows = []
-        for score in scores:
+        for index, score in enumerate(scores):
             cost = score.details.get("cost_usd") if score.details else None
             rows.append(
                 "<tr>"
-                f"<td>{_escape(score.prompt_id)}</td>"
+                f"<td><a href='#{_anchor(index)}'>{_escape(score.prompt_id)}</a></td>"
                 f"<td>{score.overall:.3f}</td>"
                 f"<td>{'' if cost is None else f'{cost:.4f}'}</td>"
                 "</tr>"
             )
 
         sections = []
-        for score in scores:
-            sections.append(_render_prompt(score))
+        for index, score in enumerate(scores):
+            sections.append(_render_prompt(score, index))
 
         return _wrap_html("\n".join(rows), "\n".join(sections))
 
 
-def _render_prompt(score: AggregateScore) -> str:
+def _anchor(index: int) -> str:
+    """The id of the record at this position in the report.
+
+    The position decides it, not the prompt id: displayed ids can repeat or
+    hold spaces, slashes and non-ASCII text, and none of that may decide where
+    a link lands.
+    """
+    return f"prompt-{index + 1}"
+
+
+def _render_prompt(score: AggregateScore, index: int = 0) -> str:
     components = []
     for name in sorted(score.components):
         value = score.components[name]
@@ -48,7 +58,7 @@ def _render_prompt(score: AggregateScore) -> str:
             )
 
     return (
-        "<section class='prompt'>"
+        f"<section class='prompt' id='{_anchor(index)}'>"
         f"<h2>{_escape(score.prompt_id)}</h2>"
         f"<div class='overall'>Overall: {score.overall:.3f}</div>"
         "<div class='components'>"
@@ -197,9 +207,12 @@ def _wrap_html(table_rows: str, sections: str) -> str:
 </html>"""
 
 
-def _escape(value: str) -> str:
+def _escape(value: object) -> str:
+    # Prompt ids and component keys are typed as strings, but a suite can hold
+    # a number, and the report shows it as written instead of failing.
+    text = str(value)
     return (
-        value.replace("&", "&amp;")
+        text.replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
